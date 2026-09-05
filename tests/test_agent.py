@@ -154,6 +154,19 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(result["job"], "completed")
         self.assertTrue(all(item["passed"] for item in result["evaluations"]))
 
+    def test_secrets_guard_blocks_leak_and_passes_clean_repo(self):
+        import subprocess
+        repo = Path(__file__).resolve().parents[1]
+        clean = subprocess.run(["python", "scripts/check_secrets.py"], cwd=repo, capture_output=True, text=True)
+        self.assertEqual(clean.returncode, 0, clean.stdout)
+        leak = self.root / "leak.txt"
+        leak.write_text("OPENROUTER_API_KEY=sk-or-v1-abcdefghijklmnopqrstuvwx12345678")
+        subprocess.run(["git", "init", "-q"], cwd=self.root)
+        subprocess.run(["git", "add", "leak.txt"], cwd=self.root)
+        dirty = subprocess.run(["python", str(repo / "scripts/check_secrets.py")], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(dirty.returncode, 1)
+        self.assertIn("leak.txt", dirty.stdout)
+
     def test_named_memory_recall_and_forget(self):
         self.state.remember("Pref Gabriel", "Respostas curtas em PT-BR", tags=["user"])
         self.state.remember("Stack", "FastAPI + Next.js", tags=["tech"])
