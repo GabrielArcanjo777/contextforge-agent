@@ -55,7 +55,7 @@ def demo(base: Path | None = None) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent")
-    parser.add_argument("command", choices=["demo", "demo-advanced", "init", "state", "rebuild", "verify", "analyze", "serve", "create", "complete"])
+    parser.add_argument("command", choices=["demo", "demo-advanced", "init", "state", "rebuild", "verify", "analyze", "serve", "shell", "create", "complete"])
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--path")
     parser.add_argument("--kind", choices=["task", "decision", "bug", "fact", "file", "checkpoint"])
@@ -98,9 +98,14 @@ def main(argv: list[str] | None = None) -> int:
         if not args.id:
             parser.error("complete exige --id")
         print(json.dumps(StateEngine(storage).complete_task(args.id).to_dict(), indent=2, ensure_ascii=False))
+    elif args.command == "shell":
+        from .dashboard import repl
+        repl(storage, root)
+        storage.close()
+        return 0
     elif args.command == "serve":
         from .dashboard import serve
-        print(f"Dashboard: http://127.0.0.1:{args.port}")
-        serve(storage, port=args.port)
+        print(f"Terminal: http://127.0.0.1:{args.port}")
+        serve(storage, port=args.port, workspace=root)
     storage.close()
     return 0

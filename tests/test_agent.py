@@ -147,16 +147,47 @@ class AgentTests(unittest.TestCase):
             PermissionPolicy().authorize("deploy")
         self.assertIn("[REDACTED]", Redactor().redact("api_key=secret-value"))
         self.assertTrue(Evaluator().run("ok", lambda: 1).passed)
-        self.assertIn("/api/state", HTML)
+        self.assertIn("ContextForge Terminal", HTML)
 
     def test_advanced_demo(self):
         result = advanced_demo(self.root / "advanced")
         self.assertEqual(result["job"], "completed")
         self.assertTrue(all(item["passed"] for item in result["evaluations"]))
 
+    def test_named_memory_recall_and_forget(self):
+        self.state.remember("Pref Gabriel", "Respostas curtas em PT-BR", tags=["user"])
+        self.state.remember("Stack", "FastAPI + Next.js", tags=["tech"])
+        recalled = self.state.recall("gabriel")
+        self.assertEqual([e.id for e in recalled], ["MEM-PREF-GABRIEL"])
+        self.assertEqual(len(self.state.recall()), 2)
+        self.state.remember("Pref Gabriel", "Atualizado")
+        self.assertEqual(self.storage.get("MEM-PREF-GABRIEL").body, "Atualizado")
+        self.assertTrue(self.state.forget("Pref Gabriel"))
+        self.assertEqual(self.storage.get("MEM-PREF-GABRIEL").status, "archived")
+        self.assertEqual(len(self.state.recall()), 1)  # recall exclui arquivadas
+
+    def test_compiler_prioritizes_named_memory_over_cold(self):
+        from agent.memory_policy import MemoryPolicy
+        task = self.state.create("task", "Atual", scope="core")
+        self.state.remember("Contexto chave", "Fato essencial")
+        self.assertEqual(MemoryPolicy().classify(self.storage.get("MEM-CONTEXTO-CHAVE"), {task.id}), "warm")  # recém-criada = warm; ponto é que MEM- entra mesmo sem relação com a task
+        package = ContextCompiler(self.storage).compile(task.id, "Meta", max_tokens=500)
+        memory_ids = [f["id"] for f in package.relevant_facts]
+        self.assertIn("MEM-CONTEXTO-CHAVE", memory_ids)
+
+    def test_think_command_uses_deep_budget(self):
+        from agent.dashboard import TerminalSession
+        session = TerminalSession(self.storage, self.root)
+        result = session.execute("think planeje a fila")
+        self.assertIn("rota=think", result["output"])
+        shallow = session.execute("planeje a fila")
+        self.assertIn("rota=model", shallow["output"])
+
     def test_dashboard_serves_state_across_thread(self):
         self.state.create("task", "Dashboard")
-        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(self.storage))
+        from agent.dashboard import TerminalSession
+        session = TerminalSession(self.storage, self.root)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(self.storage, session))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

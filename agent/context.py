@@ -53,10 +53,18 @@ class ContextCompiler:
         return package
 
     def _candidates(self, task: Entity) -> list[Entity]:
-        entities = [x for x in self.storage.list() if x.id != task.id]
+        from .memory_policy import MemoryPolicy
+        policy = MemoryPolicy()
+        hot = {task.id, *task.relations}
+        entities = [x for x in self.storage.list() if x.id != task.id and x.status != "archived"]
+
         def score(entity: Entity) -> tuple[int, str]:
             relation = 0 if entity.id in task.relations or task.id in entity.relations else 1
             scope = 0 if entity.scope == task.scope else 1
             kind = self.order.index(entity.kind) if entity.kind in self.order else 99
-            return relation * 10 + scope * 3 + kind, entity.updated_at
+            named_memory = 0 if entity.id.startswith("MEM-") else 1
+            temperature = {"hot": 0, "warm": 1, "cold": 2}[policy.classify(entity, hot)]
+            # named memories e hot primeiro; cold só entra se sobrar orçamento
+            return (named_memory * 5 + relation * 10 + scope * 3 + temperature * 8 + kind, entity.updated_at)
+
         return sorted(entities, key=score)
