@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+import json
+from dataclasses import asdict
+
+from .models import ContextPackage, Entity
+from .storage import Storage
+
+
+class TokenEstimator:
+    def __init__(self, chars_per_token: float = 4.0):
+        self.chars_per_token = chars_per_token
+
+    def estimate(self, value: object) -> int:
+        return max(1, int(len(json.dumps(value, ensure_ascii=False)) / self.chars_per_token))
+
+
+class ContextCompiler:
+    order = ("file", "decision", "bug", "fact", "checkpoint")
+
+    def __init__(self, storage: Storage, estimator: TokenEstimator | None = None):
+        self.storage = storage
+        self.estimator = estimator or TokenEstimator()
+
+    def compile(self, task_id: str, goal: str, max_tokens: int = 2000, constraints: list[str] | None = None, max_memory_tokens: int | None = None, max_file_tokens: int | None = None) -> ContextPackage:
+        task = self.storage.get(task_id)
+        if not task or task.kind != "task":
+            raise KeyError(task_id)
+        package = ContextPackage(current_task=task.to_dict(), goal=goal, constraints=constraints or [])
+        budget = max_tokens - self.estimator.estimate(package.to_dict())
+        memory_budget = max_memory_tokens if max_memory_tokens is not None else budget
+        file_budget = max_file_tokens if max_file_tokens is not None else budget
+        candidates = self._candidates(task)
+        for entity in candidates:
+            value = entity.to_dict()
+            cost = self.estimator.estimate(value)
+            category_budget = file_budget if entity.kind == "file" else memory_budget
+            if cost > budget or cost > category_budget:
+                package.omitted_ids.append(entity.id)
+                continue
+            if entity.kind == "checkpoint":
+                if package.previous_checkpoint is None:
+                    package.previous_checkpoint = value
+            else:
+                getattr(package, {"file":"relevant_files", "decision":"relevant_decisions", "fact":"relevant_facts", "bug":"relevant_bugs"}[entity.kind]).append(value)
+            budget -= cost
+            if entity.kind == "file":
+                file_budget -= cost
+            else:
+                memory_budget -= cost
+        package.token_estimate = self.estimator.estimate(package.to_dict())
+        self.storage.metric("context_tokens", package.token_estimate, {"task": task_id, "budget": max_tokens})
+        return package
+
+    def _candidates(self, task: Entity) -> list[Entity]:
+        entities = [x for x in self.storage.list() if x.id != task.id]
+        def score(entity: Entity) -> tuple[int, str]:
+            relation = 0 if entity.id in task.relations or task.id in entity.relations else 1
+            scope = 0 if entity.scope == task.scope else 1
+            kind = self.order.index(entity.kind) if entity.kind in self.order else 99
+            return relation * 10 + scope * 3 + kind, entity.updated_at
+        return sorted(entities, key=score)
