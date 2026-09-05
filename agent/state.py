@@ -61,6 +61,32 @@ class StateEngine:
             f"LAST CHECKPOINT: {checkpoint.id}", f"NEXT: {m['next_action']}",
         ])
 
+    def remember(self, name: str, body: str, tags: list[str] | None = None, scope: str = "memory") -> Entity:
+        """Memória nomeada reutilizável: upsert por nome (não duplica)."""
+        slug = "MEM-" + "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-").upper()[:40]
+        existing = self.storage.get(slug)
+        if existing:
+            return self.update(slug, body=body, tags=tags or existing.tags, status="open")
+        entity = Entity(id=slug, kind="fact", title=name, body=body, tags=tags or [], scope=scope)
+        return self.storage.save(entity, "memory_saved")
+
+    def recall(self, query: str = "") -> list[Entity]:
+        """Memórias nomeadas (escopo memory), filtradas por texto."""
+        memories = [e for e in self.storage.list("fact") if e.id.startswith("MEM-") and e.status != "archived"]
+        if query:
+            q = query.lower()
+            memories = [e for e in memories if q in e.title.lower() or q in e.body.lower() or any(q in t.lower() for t in e.tags)]
+        return memories
+
+    def forget(self, name: str) -> bool:
+        slug = "MEM-" + "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-").upper()[:40]
+        entity = self.storage.get(slug)
+        if not entity:
+            return False
+        entity.status = "archived"
+        self.storage.save(entity, "memory_archived")
+        return True
+
     def require(self, entity_id: str, kind: str | None = None) -> Entity:
         entity = self.storage.get(entity_id)
         if not entity:

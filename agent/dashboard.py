@@ -1,19 +1,212 @@
 from __future__ import annotations
 
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from .storage import Storage
 
 
-HTML = """<!doctype html><html lang='pt-BR'><meta charset='utf-8'><meta name='viewport' content='width=device-width'><title>Context Compiler Agent</title>
-<style>body{font:15px system-ui;margin:0;background:#0d1117;color:#e6edf3}header{padding:22px;background:#161b22}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;padding:18px}.card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:15px}code{color:#7ee787}.muted{color:#8b949e}</style>
-<header><h1>Context Compiler Agent</h1><div class='muted'>Estado, memória e observabilidade local</div></header><main id='cards'></main>
-<script>fetch('/api/state').then(r=>r.json()).then(d=>{const groups=d.entities.reduce((a,e)=>((a[e.kind]??=[]).push(e),a),{});document.querySelector('#cards').innerHTML=Object.entries(groups).map(([k,v])=>`<section class=card><h2>${k} <code>${v.length}</code></h2>${v.slice(0,8).map(x=>`<div>${x.id} — ${x.title}</div>`).join('')}</section>`).join('')+`<section class=card><h2>Métricas</h2><div>${d.metrics.length} registros</div></section>`})</script></html>"""
+HTML = r"""<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>
+<title>ContextForge Terminal</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0e0a;color:#33ff66;font:14px/1.5 'Cascadia Mono','JetBrains Mono',Consolas,monospace;height:100vh;display:flex;flex-direction:column}
+#bar{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#0d1a0d;border-bottom:1px solid #1f3d1f;flex-wrap:wrap}
+#bar .logo{color:#00ff9d;font-weight:700;text-shadow:0 0 8px #00ff9d66}
+#bar select,#bar input{background:#050805;border:1px solid #1f3d1f;color:#33ff66;padding:5px 8px;font:inherit;border-radius:4px}
+#bar input{width:150px}
+#bar button{background:#0f2f0f;border:1px solid #2f5d2f;color:#7dff9d;padding:5px 14px;font:inherit;border-radius:4px;cursor:pointer}
+#bar button:hover{background:#1a4a1a}
+.mut{color:#2a7d4a;font-size:12px}
+#term{flex:1;overflow-y:auto;padding:12px 14px;white-space:pre-wrap;word-break:break-word}
+#term .in{color:#00d4ff}
+#term .ok{color:#33ff66}
+#term .err{color:#ff5555}
+#term .sys{color:#8b949e}
+#term .hdr{color:#00ff9d}
+#inputline{display:flex;gap:8px;padding:10px 14px;background:#0d1a0d;border-top:1px solid #1f3d1f}
+#prompt{color:#00ff9d}
+#cmd{flex:1;background:transparent;border:none;outline:none;color:#e6ffe6;font:inherit;caret-color:#33ff66}
+</style></head>
+<body>
+<div id='bar'>
+<span class='logo'>┌─[ContextForge v3.0.0]</span>
+<label class='mut'>modelo:</label>
+<select id='model'></select>
+<label class='mut'>base_url:</label><input id='baseurl' placeholder='http://127.0.0.1:11434/v1'>
+<label class='mut'>api_key:</label><input id='apikey' type='password' placeholder='(env OPENAI_API_KEY)'>
+<button id='save'>ativar</button>
+<span id='status' class='mut'></span>
+</div>
+<div id='term'></div>
+<div id='inputline'><span id='prompt'>root@contextforge:~#</span><input id='cmd' autofocus autocomplete='off' spellcheck='false'></div>
+<script>
+const term=document.getElementById('term'),cmd=document.getElementById('cmd'),model=document.getElementById('model');
+function print(cls,txt){const d=document.createElement('div');d.className=cls;d.textContent=txt;term.appendChild(d);term.scrollTop=term.scrollHeight}
+function banner(){print('hdr',`┌──(root㉿contextforge)-[~]\n└─# ContextForge Agent v3.0.0 — terminal econômico de contexto`);print('sys',"comandos: help | state | tasks | use <modelo> | qualquer outro texto vira tarefa pro agente (roteador + Context Compiler)")}
+async function api(path,opts){const r=await fetch(path,opts);return r.json()}
+async function loadModels(){const d=await api('/api/models');model.innerHTML='';for(const m of d.models){const o=document.createElement('option');o.value=m.name;o.textContent=m.name+(m.kind==='mock'?' (local, grátis)':'');if(m.name===d.current)o.selected=true;model.appendChild(o)}document.getElementById('status').textContent='ativo: '+d.current}
+document.getElementById('save').onclick=async()=>{const d=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:model.value,base_url:baseurl.value,api_key:apikey.value})});print('sys','config: '+JSON.stringify(d));loadModels()};
+async function run(text){print('in','root@contextforge:~# '+text);
+ if(text==='help'){banner();return}
+ if(text==='clear'){term.innerHTML='';return}
+ try{const d=await api('/api/exec',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:text})});
+  if(d.error)print('err',d.error);else print('ok',d.output)}catch(e){print('err','falha: '+e.message)}}
+cmd.addEventListener('keydown',e=>{if(e.key==='Enter'&&cmd.value.trim()){run(cmd.value.trim());cmd.value=''}});
+banner();loadModels();
+</script></body></html>"""
 
 
-def handler(storage: Storage):
+class TerminalSession:
+    """Executa comandos do terminal web contra o workspace com Context Compiler."""
+
+    def __init__(self, storage: Storage, workspace: Path):
+        self.storage = storage
+        self.workspace = workspace
+        self.current_model = os.environ.get("OPENAI_MODEL", "mock")
+        self.think_model = os.environ.get("OPENAI_THINK_MODEL", "")
+        self.base_url = os.environ.get("OPENAI_BASE_URL", "")
+        self.api_key = os.environ.get("OPENAI_API_KEY", "")
+
+    def available_models(self) -> list[dict]:
+        models = [{"name": "mock", "kind": "mock"}]
+        if self.api_key or self.base_url:
+            models.append({"name": self.current_model if self.current_model != "mock" else "gpt-5.6-luna", "kind": "openai-compatible"})
+        return models
+
+    def configure(self, model: str, base_url: str = "", api_key: str = "") -> dict:
+        self.current_model = model or "mock"
+        if base_url:
+            self.base_url = base_url
+        if api_key:
+            self.api_key = api_key
+        return {"current": self.current_model, "base_url": self.base_url or None, "api_key_set": bool(self.api_key)}
+
+    def _provider(self, deep: bool = False):
+        if self.current_model == "mock":
+            from .runtime import MockModel
+            return MockModel()
+        from .providers import OpenAICompatibleProvider
+        model = self.think_model if deep and self.think_model else self.current_model
+        return OpenAICompatibleProvider(
+            model=model,
+            api_key=self.api_key or None,
+            base_url=self.base_url or "https://api.openai.com/v1",
+        )
+
+    def _open_storage(self) -> Storage:
+        """Nova conexão SQLite por chamada (ThreadingHTTPServer usa threads distintas)."""
+        return Storage(self.storage.db_path, self.storage.event_path)
+
+    def execute(self, command: str) -> dict:
+        from .runtime import Orchestrator
+        from .state import StateEngine
+
+        storage = self._open_storage()
+        try:
+            return self._execute_with_storage(storage, command)
+        finally:
+            storage.close()
+
+    def _execute_with_storage(self, storage: Storage, command: str) -> dict:
+        from .runtime import Orchestrator
+        from .state import StateEngine
+
+        state = StateEngine(storage)
+        if command.startswith("remember "):
+            payload = command[len("remember "):]
+            name, _, body = payload.partition(":")
+            entity = state.remember(name.strip(), body.strip() or name.strip())
+            return {"output": f"memória salva: {entity.id} — {entity.title}"}
+        if command.startswith("recall"):
+            query = command[len("recall"):].strip()
+            memories = state.recall(query)
+            lines = [f"{e.id} — {e.title}: {e.body[:120]}" for e in memories]
+            return {"output": "\n".join(lines) or "(nenhuma memória)"}
+        if command.startswith("forget "):
+            removed = state.forget(command[len("forget "):].strip())
+            return {"output": "memória arquivada" if removed else "memória não encontrada"}
+        if command in ("state", "tasks"):
+            entities = storage.list("task" if command == "tasks" else None)
+            lines = [f"{e.id} [{e.kind}/{e.status}] {e.title}" for e in entities]
+            return {"output": "\n".join(lines) or "(vazio)"}
+
+        task = storage.list("task")
+        task_id = task[0].id if task else state.create("task", "Sessão terminal", status="in_progress").id
+        deep = False
+        if command.startswith("think "):
+            deep = True
+            command = command[len("think "):]
+        try:
+            provider = self._provider(deep=deep)
+        except ValueError as error:
+            return {"error": str(error)}
+        runtime = Orchestrator(storage, self.workspace, model=provider)
+        budget = 6000 if deep else None
+        result = runtime.run(command, task_id, "Terminal ContextForge", max_context_tokens=budget)
+        route = result["route"]["target"]
+        inner = result["result"]
+        if route == "model":
+            ctx = inner.get("context", {})
+            mode = "think" if deep else "model"
+            output = f"[rota={mode} modelo={self.current_model} ctx={ctx.get('token_estimate', '?')} tokens]\n{inner.get('response', '')}"
+        else:
+            output = f"[rota={route}]\n" + json.dumps(inner, ensure_ascii=False, indent=1)[:1500]
+        return {"output": output}
+
+
+def repl(storage: Storage, workspace: Path) -> None:
+    """Terminal interativo estilo Kali no console (cmd/PowerShell)."""
+    session = TerminalSession(storage, workspace)
+    green, cyan, gray, red, reset = "\033[92m", "\033[96m", "\033[90m", "\033[91m", "\033[0m"
+    print(f"""{green}┌──(root㉿contextforge)-[~]
+└─# ContextForge Agent v3.0.0 — terminal econômico{reset}
+{gray}comandos: help | state | tasks | use <modelo> [base_url] | key <api_key> | exit
+  remember <nome>: <texto> — guarda memória nomeada (sempre entra no contexto)
+  recall [texto] — lista memórias | forget <nome> — arquiva
+  think <pergunta> — raciocínio profundo (contexto 6000 tokens, modelo forte se configurado)
+qualquer outro texto vira tarefa do agente (roteador + Context Compiler){reset}
+{gray}modelo ativo: {session.current_model} (mock = local, grátis){reset}""")
+    while True:
+        try:
+            line = input(f"{cyan}root@contextforge:~#{reset} ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print(f"\n{gray}saindo.{reset}")
+            break
+        if not line:
+            continue
+        if line in ("exit", "quit"):
+            break
+        if line == "help":
+            print(f"{gray}state/tasks: estado local | use <modelo> [base_url]: troca modelo | key <api_key>: define chave | exit: sai{reset}")
+            continue
+        if line.startswith("use "):
+            parts = line.split(maxsplit=2)
+            result = session.configure(parts[1], parts[2] if len(parts) > 2 else "")
+            print(f"{gray}modelo ativo: {result['current']} base_url={result['base_url']}{reset}")
+            continue
+        if line.startswith("key "):
+            result = session.configure(session.current_model, api_key=line.split(maxsplit=1)[1])
+            print(f"{gray}api_key definida: {result['api_key_set']}{reset}")
+            continue
+        result = session.execute(line)
+        if result.get("error"):
+            print(f"{red}{result['error']}{reset}")
+        else:
+            print(f"{green}{result['output']}{reset}")
+
+
+def handler(storage: Storage, session: TerminalSession):
     class DashboardHandler(BaseHTTPRequestHandler):
+        def _send(self, body: bytes, content_type: str, code: int = 200):
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_GET(self):
             if self.path == "/api/state":
                 request_storage = Storage(storage.db_path, storage.event_path)
@@ -21,18 +214,35 @@ def handler(storage: Storage):
                     state = {"entities": [entity.to_dict() for entity in request_storage.list()], "metrics": request_storage.metrics()}
                 finally:
                     request_storage.close()
-                body = json.dumps(state, ensure_ascii=False).encode()
-                content_type = "application/json"
+                self._send(json.dumps(state, ensure_ascii=False).encode(), "application/json")
+            elif self.path == "/api/models":
+                body = {"models": session.available_models(), "current": session.current_model}
+                self._send(json.dumps(body).encode(), "application/json")
             elif self.path == "/":
-                body, content_type = HTML.encode(), "text/html; charset=utf-8"
+                self._send(HTML.encode(), "text/html; charset=utf-8")
             else:
-                self.send_error(404); return
-            self.send_response(200); self.send_header("Content-Type", content_type); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+                self.send_error(404)
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", 0))
+            try:
+                payload = json.loads(self.rfile.read(length) or b"{}")
+            except json.JSONDecodeError:
+                payload = {}
+            if self.path == "/api/config":
+                body = session.configure(payload.get("model", ""), payload.get("base_url", ""), payload.get("api_key", ""))
+            elif self.path == "/api/exec":
+                body = session.execute(payload.get("command", ""))
+            else:
+                self.send_error(404)
+                return
+            self._send(json.dumps(body, ensure_ascii=False).encode(), "application/json")
 
         def log_message(self, format, *args):
             return
     return DashboardHandler
 
 
-def serve(storage: Storage, host: str = "127.0.0.1", port: int = 8766) -> None:
-    ThreadingHTTPServer((host, port), handler(storage)).serve_forever()
+def serve(storage: Storage, host: str = "127.0.0.1", port: int = 8766, workspace: Path | None = None) -> None:
+    session = TerminalSession(storage, workspace or Path.cwd())
+    ThreadingHTTPServer((host, port), handler(storage, session)).serve_forever()
