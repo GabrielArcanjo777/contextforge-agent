@@ -69,23 +69,37 @@ class TerminalSession:
         self.think_model = os.environ.get("OPENAI_THINK_MODEL", "")
         self.base_url = os.environ.get("OPENAI_BASE_URL", "")
         self.api_key = os.environ.get("OPENAI_API_KEY", "")
+        self.provider_name = "mock"
 
     def available_models(self) -> list[dict]:
+        from .providers import CLOUD_PROVIDERS, load_dotenv_key
         models = [{"name": "mock", "kind": "mock"}]
-        if self.api_key or self.base_url:
-            models.append({"name": self.current_model if self.current_model != "mock" else "gpt-5.6-luna", "kind": "openai-compatible"})
+        for provider, spec in CLOUD_PROVIDERS.items():
+            if load_dotenv_key(spec["key_env"]):
+                for model_name in spec["models"]:
+                    models.append({"name": f"{provider}/{model_name}", "kind": provider})
         return models
 
     def configure(self, model: str, base_url: str = "", api_key: str = "") -> dict:
+        from .providers import CLOUD_PROVIDERS, load_dotenv_key
         self.current_model = model or "mock"
-        if base_url:
-            self.base_url = base_url
-        if api_key:
-            self.api_key = api_key
-        return {"current": self.current_model, "base_url": self.base_url or None, "api_key_set": bool(self.api_key)}
+        self.provider_name = "mock"
+        if "/" in model and model.split("/", 1)[0] in CLOUD_PROVIDERS:
+            # formato provedor/modelo, ex.: openrouter/moonshotai/kimi-k3
+            self.provider_name, model_name = model.split("/", 1)
+            spec = CLOUD_PROVIDERS[self.provider_name]
+            self.current_model = model_name
+            self.base_url = spec["base_url"]
+            self.api_key = api_key or load_dotenv_key(spec["key_env"]) or ""
+        else:
+            if base_url:
+                self.base_url = base_url
+            if api_key:
+                self.api_key = api_key
+        return {"current": self.current_model, "provider": self.provider_name, "base_url": self.base_url or None, "api_key_set": bool(self.api_key)}
 
     def _provider(self, deep: bool = False):
-        if self.current_model == "mock":
+        if getattr(self, "provider_name", "mock") == "mock" or self.current_model == "mock":
             from .runtime import MockModel
             return MockModel()
         from .providers import OpenAICompatibleProvider
@@ -182,10 +196,15 @@ qualquer outro texto vira tarefa do agente (roteador + Context Compiler){reset}
         if line == "help":
             print(f"{gray}state/tasks: estado local | use <modelo> [base_url]: troca modelo | key <api_key>: define chave | exit: sai{reset}")
             continue
+        if line == "models":
+            for m in session.available_models():
+                tag = f" [{m['kind']}]" if m["kind"] != "mock" else " [local, grátis]"
+                print(f"{gray}  {m['name']}{tag}{reset}")
+            continue
         if line.startswith("use "):
             parts = line.split(maxsplit=2)
             result = session.configure(parts[1], parts[2] if len(parts) > 2 else "")
-            print(f"{gray}modelo ativo: {result['current']} base_url={result['base_url']}{reset}")
+            print(f"{gray}modelo ativo: {result['current']} provedor={result.get('provider')} base_url={result['base_url']} chave={'ok' if result['api_key_set'] else 'FALTA'}{reset}")
             continue
         if line.startswith("key "):
             result = session.configure(session.current_model, api_key=line.split(maxsplit=1)[1])
