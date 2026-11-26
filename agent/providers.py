@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -11,10 +12,10 @@ from .runtime import ModelProvider
 
 
 def load_dotenv_key(name: str, env_files: list[str | None] | None = None) -> str | None:
-    """Lê uma chave de .env sem dependências. Procura no cwd, no projeto e no Hermes home."""
+    """Lê uma chave de .env sem dependências. Procura no cwd e na raiz do projeto."""
     if os.environ.get(name):
         return os.environ[name]
-    candidates = [Path.cwd() / ".env", Path(__file__).resolve().parents[1] / ".env", Path("D:/Hermes/home/.env")]
+    candidates = [Path.cwd() / ".env", Path(__file__).resolve().parents[1] / ".env"]
     if env_files:
         candidates = [Path(p) for p in env_files if p] + candidates
     for path in candidates:
@@ -45,15 +46,30 @@ CLOUD_PROVIDERS = {
 }
 
 
+def key_env_for(base_url: str) -> str | None:
+    """Qual variável de chave pertence a este destino.
+
+    Cada chave só vai para o host do próprio provedor. Para qualquer outro
+    endereço (Ollama local, proxy, servidor desconhecido) nenhuma chave do
+    ambiente é usada: só a que o usuário passar explicitamente.
+    """
+    host = urllib.parse.urlsplit(base_url).hostname or ""
+    for spec in CLOUD_PROVIDERS.values():
+        if host == urllib.parse.urlsplit(spec["base_url"]).hostname:
+            return spec["key_env"]
+    return None
+
+
 class OpenAICompatibleProvider(ModelProvider):
     """Minimal Responses API adapter with no third-party dependency."""
 
     def __init__(self, model: str | None = None, api_key: str | None = None, base_url: str = "https://api.openai.com/v1"):
         self.model = model or os.environ.get("OPENAI_MODEL", "gpt-5.6-luna")
-        self.api_key = api_key or load_dotenv_key("OPENAI_API_KEY") or load_dotenv_key("OPENROUTER_API_KEY")
         self.base_url = base_url.rstrip("/")
-        if not self.api_key:
-            raise ValueError("Defina a chave do provedor (key <api_key> ou .env)")
+        key_env = key_env_for(self.base_url)
+        self.api_key = api_key or (load_dotenv_key(key_env) if key_env else None)
+        if key_env and not self.api_key:
+            raise ValueError(f"Defina a chave do provedor (key <api_key> ou {key_env} no .env)")
 
     def execute(self, prompt: str, context: dict[str, Any]) -> str:
         text = self._input(prompt, context)
@@ -64,7 +80,7 @@ class OpenAICompatibleProvider(ModelProvider):
         else:
             payload = json.dumps({"model": self.model, "input": [{"role": "user", "content": [{"type": "input_text", "text": text}]}]}).encode()
             endpoint = f"{self.base_url}/responses"
-        request = urllib.request.Request(endpoint, data=payload, headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json", "HTTP-Referer": "https://contextforge.local", "X-Title": "ContextForge Agent"}, method="POST")
+        request = urllib.request.Request(endpoint, data=payload, headers=self._headers(), method="POST")
         try:
             with urllib.request.urlopen(request, timeout=120) as response:
                 data = json.load(response)
@@ -75,6 +91,12 @@ class OpenAICompatibleProvider(ModelProvider):
             return (data["choices"][0].get("message", {}).get("content") or "").strip()
         texts = [part.get("text", "") for item in data.get("output", []) for part in item.get("content", []) if part.get("type") == "output_text"]
         return "\n".join(texts).strip()
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json", "HTTP-Referer": "https://contextforge.local", "X-Title": "ContextForge Agent"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
 
     @staticmethod
     def _input(prompt: str, context: dict[str, Any]) -> str:
