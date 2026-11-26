@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -92,8 +93,10 @@ class TerminalSession:
             self.base_url = spec["base_url"]
             self.api_key = api_key or load_dotenv_key(spec["key_env"]) or ""
         else:
-            if base_url:
+            if base_url and base_url != self.base_url:
+                # Endereço novo: a chave antiga não pode seguir para outro host.
                 self.base_url = base_url
+                self.api_key = ""
             if api_key:
                 self.api_key = api_key
         return {"current": self.current_model, "provider": self.provider_name, "base_url": self.base_url or None, "api_key_set": bool(self.api_key)}
@@ -242,7 +245,24 @@ def handler(storage: Storage, session: TerminalSession):
             else:
                 self.send_error(404)
 
+        def _same_origin(self) -> bool:
+            """Bloqueia POST vindo de outro site aberto no navegador (CSRF).
+
+            Exigir application/json força o preflight de CORS, que este
+            servidor não responde; checar Origin cobre o resto.
+            """
+            if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
+                return False
+            origin = self.headers.get("Origin")
+            if origin is None:
+                return True
+            host = urllib.parse.urlsplit(origin).hostname
+            return host in {"127.0.0.1", "localhost", "::1"}
+
         def do_POST(self):
+            if not self._same_origin():
+                self.send_error(403, "origem não permitida")
+                return
             length = int(self.headers.get("Content-Length", 0))
             try:
                 payload = json.loads(self.rfile.read(length) or b"{}")
