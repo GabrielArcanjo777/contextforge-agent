@@ -1,50 +1,37 @@
 # Roadmap
 
-## V1 — implementada
+Estado real, conferido no código em 25/nov/2026. "Mínimo" quer dizer que existe e tem teste, mas faz menos do que o nome sugere.
 
-- entidades endereçáveis, SQLite e event log;
-- checkpoints, handoff e deltas por evento;
-- Context Compiler com orçamento;
-- roteador, modelo mock, ferramentas locais e cache;
-- métricas, demo e testes.
-- adapter OpenAI compatível e configuração por ambiente;
-- análise AST nativa para Python, verificador e reconstrução do banco;
-- CLI para inicialização, estado, análise, verificação e rebuild.
+## Feito
 
-## V2 — implementada
+- Entidades com ID (`TASK-001`, `DEC-001`, `MEM-...`), SQLite como projeção e JSONL append-only como histórico; `rebuild` reconstrói o banco pelo log.
+- Context Compiler com orçamento de tokens: memórias nomeadas primeiro, depois relações, escopo e temperatura (hot/warm/cold).
+- Roteador por regras: estado → determinístico, arquivos/Git → ferramenta local, resto → modelo.
+- Cache invalidado por hash dos arquivos.
+- `MockModel` (sem rede) e adapter OpenAI/OpenRouter compatível.
+- Terminal (`shell`) e painel local (`serve`), com `remember` / `recall` / `forget` / `think`.
+- Ferramentas locais presas ao diretório do projeto; Git só com comandos de leitura.
+- Guarda de segredos (`scripts/check_secrets.py`) e `Redactor` para mascarar chaves.
 
-- **Indexação multilíngue:** Python, Java, C#, JavaScript e TypeScript, com Tree-sitter opcional e indexador nativo de fallback.
-- **Integração GitHub:** adapter configurável para issues, pull requests, branches, commits e comentários; tokens somente por ambiente e operações de escrita exigindo política explícita.
-- **Integrações REST genéricas:** catálogo de ferramentas com autenticação configurável, timeout, retry limitado, validação de schema e auditoria de chamadas.
-- **Política avançada de custo:** comparar fornecedores e modelos por capacidade, preço, latência e orçamento restante antes de cada chamada.
-- **Compactação hierárquica:** resumos por tarefa, módulo, versão e projeto, preservando referências para eventos originais.
-- **Retenção de memória:** promover e rebaixar informações entre memória quente, morna e fria com regras auditáveis.
-- **CLI operacional completa:** criar, editar, relacionar e concluir tarefas, decisões, fatos, bugs, arquivos e checkpoints sem escrever Python.
-- **OAuth para integrações:** fluxo seguro de autorização, armazenamento protegido de tokens, renovação e revogação; nunca registrar segredos no event log.
-- **Validação da V2:** contratos externos são testáveis sem credenciais; ativação real usa variáveis de ambiente e política explícita de escrita.
+## Mínimo
 
-## V3 — implementada
+- **Indexação** de Python, Java, C#, JavaScript e TypeScript; Tree-sitter só se o extra estiver instalado.
+- **GitHub e REST**: cliente simples com escrita bloqueada por padrão. Sem retry, sem validação de schema, sem auditoria de chamadas.
+- **OAuth**: gera o desafio PKCE, monta a URL e troca o código. Não guarda, renova nem revoga token.
+- **Custo**: escolhe o modelo mais barato que tem a capacidade e cabe no teto.
+- **Multiagente**: pipeline planner → executor → verifier → memory writer, fila SQLite idempotente e pool de workers locais.
+- **Embeddings**: desligados por padrão; baseline por hash para comparar.
+- **CLI**: `create` e `complete` de entidades; editar e relacionar ainda não.
 
-- **Orquestração multiagente:** planner, executor, verifier e memory writer independentes, com contratos de entrada e saída e isolamento de contexto.
-- **Execução concorrente:** fila SQLite persistente, retomada após falha, idempotência, cancelamento, retry e workers locais concorrentes; o contrato permite trocar o executor por workers remotos.
-- **Embeddings opcionais:** habilitar somente quando busca lexical, relações e símbolos forem insuficientes; medir precisão, custo e latência antes de ativar por padrão.
-- **Interface gráfica:** painel local para tarefas, memória, decisões, bugs, checkpoints, custos, economia de tokens, ferramentas e handoffs.
-- **Conectores adicionais:** cliente REST genérico e contratos isolados para serviços externos; conectores específicos podem ser adicionados sem alterar o núcleo.
-- **Governança:** permissões por ferramenta, confirmação para ações destrutivas, trilha de auditoria, mascaramento de segredos e limites por projeto.
-- **Avaliação contínua:** conjunto de cenários para medir continuidade, seleção de contexto, regressões, custo e qualidade entre modelos.
-- **Validação da V3:** a demo avançada percorre indexação, fila persistente, quatro papéis de agente, governança e avaliações.
+## Não feito
 
-## Próximas integrações dependentes de ambiente
+- Compactação hierárquica (resumos por tarefa, módulo, versão e projeto).
+- Homologação de GitHub e OAuth contra contas reais.
+- Workers remotos.
+- Medição de economia de tokens fora da demo.
 
-- Homologar GitHub contra uma conta/repositório escolhido pelo usuário.
-- Homologar OAuth contra um provedor e callback registrados pelo usuário.
-- Substituir workers locais por transporte remoto quando houver infraestrutura definida.
-- Comparar um provedor real de embeddings contra o baseline lexical antes de ativá-lo.
-- Empacotar o painel para implantação somente quando houver ambiente e política de acesso definidos.
+## Fora de escopo
 
-## Fora de escopo até haver necessidade comprovada
-
-- Treinar um modelo próprio.
-- Tornar banco vetorial obrigatório.
-- Substituir o event log por memória gerada apenas por LLM.
-- Executar ações destrutivas sem política e autorização explícitas.
+- Treinar modelo próprio.
+- Banco vetorial obrigatório.
+- Ação destrutiva sem confirmação explícita.
