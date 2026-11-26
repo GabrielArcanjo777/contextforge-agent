@@ -14,7 +14,8 @@ Integrações remotas são adapters: sua presença no código não concede acess
 - Git aceita somente comandos de leitura predefinidos.
 - Nenhuma chave é armazenada no código.
 - O `MockModel` prova o contrato sem realizar chamadas externas.
-- O provedor real é opt-in e lê `OPENAI_API_KEY`; testes nunca usam rede.
+- O provedor real é opt-in; cada chave só vai para o host do seu provedor (`key_env_for`) e testes nunca usam rede.
+- O painel HTTP recusa POST sem `application/json` ou com origem externa.
 - O verificador aceita somente executáveis predefinidos e captura código de saída.
 
 ## Decisões
