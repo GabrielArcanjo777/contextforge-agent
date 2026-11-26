@@ -2,6 +2,7 @@ import tempfile
 import json
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -211,6 +212,60 @@ class AgentTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+
+    def test_provider_never_sends_one_providers_key_to_another(self):
+        # Com as duas chaves no ambiente, cada destino recebe só a sua.
+        from unittest.mock import patch
+        from agent.providers import OpenAICompatibleProvider
+        env = {"OPENAI_API_KEY": "chave-openai", "OPENROUTER_API_KEY": "chave-openrouter"}
+        with patch.dict("os.environ", env, clear=True):
+            openrouter = OpenAICompatibleProvider(model="m", base_url="https://openrouter.ai/api/v1")
+            openai = OpenAICompatibleProvider(model="m", base_url="https://api.openai.com/v1")
+            local = OpenAICompatibleProvider(model="m", base_url="http://127.0.0.1:11434/v1")
+        self.assertEqual(openrouter.api_key, "chave-openrouter")
+        self.assertEqual(openai.api_key, "chave-openai")
+        self.assertIsNone(local.api_key)
+
+    def test_terminal_session_drops_env_key_when_base_url_changes(self):
+        from unittest.mock import patch
+        from agent.dashboard import TerminalSession
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "chave-openai"}, clear=True):
+            session = TerminalSession(self.storage, self.root)
+            result = session.configure("modelo-x", base_url="https://outro-host.example/v1")
+        self.assertFalse(result["api_key_set"])
+        self.assertEqual(session.api_key, "")
+
+    def test_dashboard_rejects_cross_site_post(self):
+        # Um site qualquer consegue mandar POST text/plain para 127.0.0.1 sem preflight.
+        from agent.dashboard import TerminalSession
+        session = TerminalSession(self.storage, self.root)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(self.storage, session))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}/api/config"
+        body = json.dumps({"model": "x", "base_url": "https://atacante.example/v1"}).encode()
+        try:
+            for headers in (
+                {"Content-Type": "text/plain", "Origin": "https://atacante.example"},
+                {"Content-Type": "application/json", "Origin": "https://atacante.example"},
+                {"Content-Type": "text/plain"},
+            ):
+                request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    urllib.request.urlopen(request)
+                self.assertEqual(caught.exception.code, 403)
+            self.assertNotEqual(session.base_url, "https://atacante.example/v1")
+            local = urllib.request.Request(
+                url,
+                data=json.dumps({"model": "mock"}).encode(),
+                headers={"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{server.server_port}"},
+                method="POST",
+            )
+            with urllib.request.urlopen(local) as response:
+                self.assertEqual(json.load(response)["current"], "mock")
+        finally:
+            server.shutdown()
+            server.server_close()
 
 if __name__ == "__main__":
     unittest.main()
