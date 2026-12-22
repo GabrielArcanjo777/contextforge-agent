@@ -60,6 +60,11 @@ banner();loadModels();
 </script></body></html>"""
 
 
+# orçamento de contexto de uma pergunta normal e do comando think
+QUESTION_TOKENS = 2000
+THINK_TOKENS = 6000
+
+
 class TerminalSession:
     """Executa comandos do terminal web contra o workspace com Context Compiler."""
 
@@ -71,8 +76,7 @@ class TerminalSession:
         self.base_url = os.environ.get("OPENAI_BASE_URL", "")
         self.api_key = os.environ.get("OPENAI_API_KEY", "")
         self.provider_name = "mock"
-        # None = orçamento padrão de Settings; a demo web usa um menor para a seleção aparecer
-        self.max_context_tokens: int | None = None
+        self.max_context_tokens = QUESTION_TOKENS
 
     def available_models(self) -> list[dict]:
         from .providers import CLOUD_PROVIDERS, load_dotenv_key
@@ -120,9 +124,6 @@ class TerminalSession:
         return Storage(self.storage.db_path, self.storage.event_path)
 
     def execute(self, command: str) -> dict:
-        from .runtime import Orchestrator
-        from .state import StateEngine
-
         storage = self._open_storage()
         try:
             return self._execute_with_storage(storage, command)
@@ -159,18 +160,21 @@ class TerminalSession:
             lines = [f"{e.id} [{e.kind}/{e.status}] {e.title}" for e in entities]
             return {"output": "\n".join(lines) or "(vazio)"}
 
+        deep = word == "think"
+        if deep:
+            if not rest:
+                return {"error": "uso: think <pergunta>"}
+            command = rest
+
         tasks = [t for t in storage.list("task") if t.status != "completed"]
         current = next((t for t in tasks if t.status == "in_progress"), tasks[0] if tasks else None)
         task_id = current.id if current else state.create("task", "Sessão terminal", status="in_progress").id
-        deep = word == "think" and bool(rest)
-        if deep:
-            command = rest
         try:
             provider = self._provider(deep=deep)
         except ValueError as error:
             return {"error": str(error)}
         runtime = Orchestrator(storage, self.workspace, model=provider)
-        budget = 6000 if deep else self.max_context_tokens
+        budget = THINK_TOKENS if deep else self.max_context_tokens
         result = runtime.run(command, task_id, "Terminal ContextForge", max_context_tokens=budget)
         route = result["route"]["target"]
         inner = result["result"]
@@ -196,9 +200,9 @@ def repl(storage: Storage, workspace: Path) -> None:
     print(f"""{green}┌──(root㉿contextforge)-[~]
 └─# ContextForge Agent v3.0.0 — terminal econômico{reset}
 {gray}comandos: help | state | tasks | use <modelo> [base_url] | key <api_key> | exit
-  remember <nome>: <texto> — guarda memória nomeada (sempre entra no contexto)
+  remember <nome>: <texto> — guarda memória nomeada (primeira a entrar no contexto)
   recall [texto] — lista memórias | forget <nome> — arquiva
-  think <pergunta> — raciocínio profundo (contexto 6000 tokens, modelo forte se configurado)
+  think <pergunta> — contexto maior (até {THINK_TOKENS} tokens; pergunta normal usa até {QUESTION_TOKENS}) e OPENAI_THINK_MODEL, se definido
 qualquer outro texto vira tarefa do agente (roteador + Context Compiler){reset}
 {gray}modelo ativo: {session.current_model} (mock = local, grátis){reset}""")
     while True:

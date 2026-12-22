@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
 
 from .models import ContextPackage, Entity
 from .storage import Storage
@@ -31,14 +30,17 @@ class ContextCompiler:
         budget = max_tokens - self.estimator.estimate(package.for_model())
         memory_budget = max_memory_tokens if max_memory_tokens is not None else budget
         file_budget = max_file_tokens if max_file_tokens is not None else budget
-        candidates = self._candidates(task)
-        for entity in candidates:
+        checkpoint_seen = False
+        for entity in self._candidates(task):
             # outras tarefas (e tipos sem campo no pacote) não entram no contexto da tarefa atual
             if entity.kind != "checkpoint" and entity.kind not in self.fields:
                 continue
-            # só o checkpoint mais recente entra; os outros não gastam orçamento
-            if entity.kind == "checkpoint" and package.previous_checkpoint is not None:
-                continue
+            # só o checkpoint mais recente disputa espaço; se ele não couber, um antigo
+            # não entra no lugar, porque descreveria um estado que já mudou
+            if entity.kind == "checkpoint":
+                if checkpoint_seen:
+                    continue
+                checkpoint_seen = True
             value = entity.to_dict()
             # +2: separador na lista e arredondamento para baixo de cada estimativa;
             # sem isso a soma das partes fica menor que o pacote final e estoura o orçamento
@@ -48,8 +50,7 @@ class ContextCompiler:
                 package.omitted_ids.append(entity.id)
                 continue
             if entity.kind == "checkpoint":
-                if package.previous_checkpoint is None:
-                    package.previous_checkpoint = value
+                package.previous_checkpoint = value
             else:
                 getattr(package, self.fields[entity.kind]).append(value)
             budget -= cost

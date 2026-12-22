@@ -13,7 +13,7 @@ from agent.analyzer import PythonAnalyzer
 from agent.config import Settings
 from agent.delta import DeltaWriter
 from agent.costs import CostRouter, ModelOption
-from agent.dashboard import HTML, handler
+from agent.dashboard import HTML, QUESTION_TOKENS, THINK_TOKENS, TerminalSession, handler
 from agent.evaluation import Evaluator
 from agent.governance import PermissionPolicy, Redactor
 from agent.indexing import MultiLanguageIndexer
@@ -73,6 +73,15 @@ class AgentTests(unittest.TestCase):
         package = ContextCompiler(self.storage).compile(task.id, "Meta", max_tokens=400)
         self.assertEqual(package.previous_checkpoint["id"], latest.id)
         self.assertIn(fact.id, [f["id"] for f in package.relevant_facts])
+
+    def test_compiler_never_falls_back_to_old_checkpoint(self):
+        # O mais novo não cabe: melhor nenhum do que um antigo, que descreve um estado que já mudou.
+        task = self.state.create("task", "Atual")
+        self.state.checkpoint("Meta", task.id, "curto")
+        latest = self.state.checkpoint("Meta", task.id, "y" * 800)
+        package = ContextCompiler(self.storage).compile(task.id, "Meta", max_tokens=300)
+        self.assertIsNone(package.previous_checkpoint)
+        self.assertEqual(package.omitted_ids, [latest.id])
 
     def test_compiler_never_exceeds_budget(self):
         task_id = seed_demo(self.state)
@@ -235,16 +244,57 @@ class AgentTests(unittest.TestCase):
         self.assertIn("MEM-CONTEXTO-CHAVE", memory_ids)
 
     def test_think_command_uses_deep_budget(self):
-        from agent.dashboard import TerminalSession
+        for index in range(60):
+            self.state.create("fact", f"Fato {index}", "z" * 400)
+            self.state.create("file", f"arquivo{index}.py", "z" * 400)
         session = TerminalSession(self.storage, self.root)
-        result = session.execute("think planeje a fila")
-        self.assertIn("rota=think", result["output"])
-        shallow = session.execute("planeje a fila")
-        self.assertIn("rota=model", shallow["output"])
+        deep = session.execute("think planeje a fila")
+        normal = session.execute("planeje a fila")
+        self.assertIn("rota=think", deep["output"])
+        self.assertIn("rota=model", normal["output"])
+        self.assertLessEqual(normal["context"]["token_estimate"], QUESTION_TOKENS)
+        self.assertGreater(deep["context"]["token_estimate"], QUESTION_TOKENS)
+        self.assertLessEqual(deep["context"]["token_estimate"], THINK_TOKENS)
+
+    def test_terminal_explains_incomplete_commands(self):
+        session = TerminalSession(self.storage, self.root)
+        for command in ("", "   ", "remember", "remember : texto", "forget", "think"):
+            self.assertIn("error", session.execute(command), command)
+        self.assertEqual(self.storage.list(), [])
+
+    def test_terminal_memory_commands(self):
+        session = TerminalSession(self.storage, self.root)
+        session.execute("Remember Stack: SQLite e JSONL")
+        self.assertIn("SQLite e JSONL", session.execute("recall stack")["output"])
+        self.assertEqual(session.execute("forget Stack")["output"], "memória arquivada")
+        self.assertEqual(session.execute("forget Stack")["output"], "memória não encontrada")
+        self.assertEqual(session.execute("recall")["output"], "(nenhuma memória)")
+
+    def test_terminal_works_on_the_task_in_progress(self):
+        self.state.create("task", "Aberta")
+        current = self.state.create("task", "Em andamento", status="in_progress")
+        done = self.state.create("task", "Pronta")
+        self.state.complete_task(done.id)
+        session = TerminalSession(self.storage, self.root)
+        self.assertEqual(session.execute("explique a fila")["task_id"], current.id)
+
+    def test_terminal_lists_tasks_and_files_without_model(self):
+        self.state.create("task", "Escrever testes")
+        (self.root / ".ai-agent").mkdir()
+        (self.root / ".ai-agent" / "agent.db").write_text("x")
+        (self.root / "main.py").write_text("x")
+        session = TerminalSession(self.storage, self.root)
+        tasks = session.execute("listar tarefas")
+        self.assertEqual(tasks["route"], "deterministic")
+        self.assertIn("TASK-001 [active] Escrever testes", tasks["output"])
+        files = session.execute("buscar arquivo")
+        self.assertEqual(files["route"], "tool")
+        self.assertIn("main.py", files["output"])
+        self.assertNotIn(".ai-agent", files["output"])
+        self.assertFalse([m for m in self.storage.metrics() if m["name"] == "model_calls"])
 
     def test_dashboard_serves_state_across_thread(self):
         self.state.create("task", "Dashboard")
-        from agent.dashboard import TerminalSession
         session = TerminalSession(self.storage, self.root)
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler(self.storage, session))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -256,7 +306,6 @@ class AgentTests(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
-
 
     def test_provider_never_sends_one_providers_key_to_another(self):
         # Com as duas chaves no ambiente, cada destino recebe só a sua.
@@ -273,7 +322,6 @@ class AgentTests(unittest.TestCase):
 
     def test_terminal_session_drops_env_key_when_base_url_changes(self):
         from unittest.mock import patch
-        from agent.dashboard import TerminalSession
         with patch.dict("os.environ", {"OPENAI_API_KEY": "chave-openai"}, clear=True):
             session = TerminalSession(self.storage, self.root)
             result = session.configure("modelo-x", base_url="https://outro-host.example/v1")
@@ -282,7 +330,6 @@ class AgentTests(unittest.TestCase):
 
     def test_dashboard_rejects_cross_site_post(self):
         # Um site qualquer consegue mandar POST text/plain para 127.0.0.1 sem preflight.
-        from agent.dashboard import TerminalSession
         session = TerminalSession(self.storage, self.root)
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler(self.storage, session))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -311,6 +358,7 @@ class AgentTests(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
