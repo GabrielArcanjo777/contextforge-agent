@@ -1,3 +1,4 @@
+import sys
 import tempfile
 import json
 import threading
@@ -75,6 +76,12 @@ class AgentTests(unittest.TestCase):
         runtime = Orchestrator(self.storage, self.root, MockModel())
         self.assertEqual(RuleRouter().route("listar tarefas").target, "deterministic")
         self.assertEqual(runtime.run("Pense em uma solução", task.id, "Meta")["route"]["target"], "model")
+
+    def test_router_matches_whole_words(self):
+        router = RuleRouter()
+        self.assertEqual(router.route("como digitar mais rápido?").target, "model")
+        self.assertEqual(router.route("explique o estadonovo").target, "model")
+        self.assertEqual(router.route("mostra o git log").target, "tool")
 
     def test_cache_invalidates_by_hash(self):
         path = self.root / "a.txt"
@@ -165,13 +172,13 @@ class AgentTests(unittest.TestCase):
     def test_secrets_guard_blocks_leak_and_passes_clean_repo(self):
         import subprocess
         repo = Path(__file__).resolve().parents[1]
-        clean = subprocess.run(["python", "scripts/check_secrets.py"], cwd=repo, capture_output=True, text=True)
+        clean = subprocess.run([sys.executable, "scripts/check_secrets.py"], cwd=repo, capture_output=True, text=True)
         self.assertEqual(clean.returncode, 0, clean.stdout)
         leak = self.root / "leak.txt"
         leak.write_text("OPENROUTER_API_KEY=sk-or-v1-abcdefghijklmnopqrstuvwx12345678")
         subprocess.run(["git", "init", "-q"], cwd=self.root)
         subprocess.run(["git", "add", "leak.txt"], cwd=self.root)
-        dirty = subprocess.run(["python", str(repo / "scripts/check_secrets.py")], cwd=self.root, capture_output=True, text=True)
+        dirty = subprocess.run([sys.executable, str(repo / "scripts/check_secrets.py")], cwd=self.root, capture_output=True, text=True)
         self.assertEqual(dirty.returncode, 1)
         self.assertIn("leak.txt", dirty.stdout)
 

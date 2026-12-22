@@ -16,8 +16,8 @@ O ContextForge guarda o estado do projeto (tarefas, decisões, bugs, fatos, mem�
 pergunta
    │
    ▼
-roteador por regras ──► "quais tarefas abertas?"  → responde do SQLite (sem modelo)
-   │                    "lê o arquivo x.py"       → ferramenta local (sem modelo)
+roteador por regras ──► "listar tarefas"        → responde do SQLite (sem modelo)
+   │                    "buscar arquivo"        → lista os arquivos do projeto (sem modelo)
    │ resto
    ▼
 Context Compiler (orçamento de tokens)
@@ -43,7 +43,7 @@ Python 3.11+. Nada para instalar.
 
 ```bash
 python -m agent demo                      # cenário de exemplo, modelo mock
-python -m unittest discover -s tests -v   # 24 testes, sem rede
+python -m unittest discover -s tests -v   # 26 testes, sem rede
 python -m agent shell --workspace <pasta-do-seu-projeto>
 ```
 
@@ -58,7 +58,9 @@ No terminal (`root@contextforge:~#`):
 | `use <modelo> [base_url]` | troca o modelo; padrão `mock`. Ex.: `use llama3.1 http://127.0.0.1:11434/v1` (Ollama) |
 | `use openrouter/<modelo>` | usa o OpenRouter com `OPENROUTER_API_KEY` do `.env` |
 | `key <api_key>` | define a chave para o host atual |
-| qualquer outro texto | vira tarefa: o roteador decide a rota e o compilador monta o contexto |
+| qualquer outro texto | vai para o roteador: palavras como `estado`/`tarefas` respondem do banco, `arquivo`/`git` listam arquivos, o resto vai ao modelo com o contexto compilado |
+
+Fora do terminal: `python -m agent create --kind task --title "..."` e `python -m agent complete --id TASK-001`.
 
 Painel no navegador: `python -m agent serve --workspace <pasta>` → `http://127.0.0.1:8766`.
 
@@ -85,7 +87,7 @@ Os dois primeiros itens são correções da [demanda 001](demandas/001-chaves-e-
 ## O que eu aprendi
 
 - **Contexto é escolha, não acúmulo.** Mandar tudo para o modelo é o jeito mais caro de ter respostas piores. Relação explícita e escopo selecionam melhor que "os últimos N mensagens".
-- **Nem toda pergunta precisa de LLM.** Um roteador por regras responde estado e lê arquivos de graça, sem alucinar.
+- **Nem toda pergunta precisa de LLM.** Um roteador por regras responde o estado e lista arquivos de graça, sem alucinar. Ele compara palavras inteiras: comparando pedaço de texto, "digitar" caía na rota do `git`.
 - **Log append-only salva.** Com o histórico em JSONL, o banco vira descartável: dá para reconstruir e auditar.
 - **`127.0.0.1` não é privado.** Qualquer página aberta no navegador consegue mandar POST para um servidor local. Precisei entender CORS e "requisição simples" para fechar isso.
 - **Chave de API tem destino.** Usar "a primeira chave que achar" mandava a chave de um provedor para outro.

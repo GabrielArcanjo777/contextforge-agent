@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -40,10 +41,10 @@ class Route:
 
 class RuleRouter:
     def route(self, request: str) -> Route:
-        text = request.lower()
-        if any(x in text for x in ("estado", "tarefas", "checkpoint", "listar")):
+        words = set(re.findall(r"\w+", request.lower()))
+        if words & {"estado", "tarefas", "checkpoint", "listar"}:
             return Route("deterministic", "consulta de estado")
-        if any(x in text for x in ("arquivo", "buscar", "git", "hash")):
+        if words & {"arquivo", "arquivos", "buscar", "git", "hash"}:
             return Route("tool", "operação local")
         return Route("model", "tarefa semântica")
 
