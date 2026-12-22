@@ -36,6 +36,9 @@ class ContextCompiler:
             # outras tarefas (e tipos sem campo no pacote) não entram no contexto da tarefa atual
             if entity.kind != "checkpoint" and entity.kind not in self.fields:
                 continue
+            # só o checkpoint mais recente entra; os outros não gastam orçamento
+            if entity.kind == "checkpoint" and package.previous_checkpoint is not None:
+                continue
             value = entity.to_dict()
             cost = self.estimator.estimate(value)
             category_budget = file_budget if entity.kind == "file" else memory_budget
@@ -62,13 +65,15 @@ class ContextCompiler:
         hot = {task.id, *task.relations}
         entities = [x for x in self.storage.list() if x.id != task.id and x.status != "archived"]
 
-        def score(entity: Entity) -> tuple[int, str]:
+        def score(entity: Entity) -> int:
             relation = 0 if entity.id in task.relations or task.id in entity.relations else 1
             scope = 0 if entity.scope == task.scope else 1
             kind = self.order.index(entity.kind) if entity.kind in self.order else 99
             named_memory = 0 if entity.id.startswith("MEM-") else 1
             temperature = {"hot": 0, "warm": 1, "cold": 2}[policy.classify(entity, hot)]
             # named memories e hot primeiro; cold só entra se sobrar orçamento
-            return (named_memory * 5 + relation * 10 + scope * 3 + temperature * 8 + kind, entity.updated_at)
+            return named_memory * 5 + relation * 10 + scope * 3 + temperature * 8 + kind
 
+        # empate de pontuação: o mais recente primeiro (sort estável)
+        entities.sort(key=lambda entity: entity.updated_at, reverse=True)
         return sorted(entities, key=score)
