@@ -17,6 +17,7 @@ class TokenEstimator:
 
 class ContextCompiler:
     order = ("file", "decision", "bug", "fact", "checkpoint")
+    fields = {"file": "relevant_files", "decision": "relevant_decisions", "fact": "relevant_facts", "bug": "relevant_bugs"}
 
     def __init__(self, storage: Storage, estimator: TokenEstimator | None = None):
         self.storage = storage
@@ -32,6 +33,9 @@ class ContextCompiler:
         file_budget = max_file_tokens if max_file_tokens is not None else budget
         candidates = self._candidates(task)
         for entity in candidates:
+            # outras tarefas (e tipos sem campo no pacote) não entram no contexto da tarefa atual
+            if entity.kind != "checkpoint" and entity.kind not in self.fields:
+                continue
             value = entity.to_dict()
             cost = self.estimator.estimate(value)
             category_budget = file_budget if entity.kind == "file" else memory_budget
@@ -42,7 +46,7 @@ class ContextCompiler:
                 if package.previous_checkpoint is None:
                     package.previous_checkpoint = value
             else:
-                getattr(package, {"file":"relevant_files", "decision":"relevant_decisions", "fact":"relevant_facts", "bug":"relevant_bugs"}[entity.kind]).append(value)
+                getattr(package, self.fields[entity.kind]).append(value)
             budget -= cost
             if entity.kind == "file":
                 file_budget -= cost
