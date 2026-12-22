@@ -328,6 +328,39 @@ class AgentTests(unittest.TestCase):
         self.assertFalse(result["api_key_set"])
         self.assertEqual(session.api_key, "")
 
+    def test_terminal_calls_custom_server_and_keeps_provider_after_key(self):
+        from http.server import BaseHTTPRequestHandler
+        from unittest.mock import patch
+        seen = []
+
+        class FakeModel(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                seen.append((self.path, self.headers.get("Authorization")))
+                body = json.dumps({"choices": [{"message": {"content": "resposta do servidor"}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                return
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), FakeModel)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "chave-openai", "no_proxy": "127.0.0.1"}, clear=True):
+            session = TerminalSession(self.storage, self.root)
+            session.configure("llama3.1", f"http://127.0.0.1:{server.server_port}/v1")
+            self.assertIn("resposta do servidor", session.execute("explique a fila")["output"])
+            server.shutdown()
+            server.server_close()
+            self.assertIn("não respondeu", session.execute("explique a fila")["error"])
+            session.configure("openai/gpt-5-mini")
+            self.assertEqual(session.configure(session.current_model, api_key="outra")["provider"], "openai")
+            self.assertEqual(session.configure("mock")["provider"], "mock")
+        self.assertEqual(len(seen), 1)
+        self.assertNotIn("chave-openai", str(seen))
+
     def test_dashboard_rejects_cross_site_post(self):
         # Um site qualquer consegue mandar POST text/plain para 127.0.0.1 sem preflight.
         session = TerminalSession(self.storage, self.root)
