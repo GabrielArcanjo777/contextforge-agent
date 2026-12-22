@@ -54,7 +54,7 @@ async function run(text){print('in','root@contextforge:~# '+text);
  if(text==='help'){banner();return}
  if(text==='clear'){term.innerHTML='';return}
  try{const d=await api('/api/exec',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:text})});
-  if(d.error)print('err',d.error);else print('ok',d.output)}catch(e){print('err','falha: '+e.message)}}
+  if(d.error)print('err',d.error);else print('ok',d.output);if(/^use\s/i.test(text))loadModels()}catch(e){print('err','falha: '+e.message)}}
 cmd.addEventListener('keydown',e=>{if(e.key==='Enter'&&cmd.value.trim()){run(cmd.value.trim());cmd.value=''}});
 banner();loadModels();
 </script></body></html>"""
@@ -65,16 +65,22 @@ QUESTION_TOKENS = 2000
 THINK_TOKENS = 6000
 
 
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
 class TerminalSession:
     """Executa comandos do terminal web contra o workspace com Context Compiler."""
 
     def __init__(self, storage: Storage, workspace: Path):
+        from .providers import key_env_for
         self.storage = storage
         self.workspace = workspace
-        self.current_model = os.environ.get("OPENAI_MODEL", "mock")
+        self.current_model = "mock"
         self.think_model = os.environ.get("OPENAI_THINK_MODEL", "")
         self.base_url = os.environ.get("OPENAI_BASE_URL", "")
-        self.api_key = os.environ.get("OPENAI_API_KEY", "")
+        # OPENAI_BASE_URL pode apontar para outro host, que não recebe a chave da OpenAI
+        openai = not self.base_url or key_env_for(self.base_url) == "OPENAI_API_KEY"
+        self.api_key = os.environ.get("OPENAI_API_KEY", "") if openai else ""
         self.provider_name = "mock"
         self.max_context_tokens = QUESTION_TOKENS
 
@@ -91,10 +97,11 @@ class TerminalSession:
         from .providers import CLOUD_PROVIDERS, load_dotenv_key
         self.current_model = model or "mock"
         self.provider_name = "mock"
-        if "/" in model and model.split("/", 1)[0] in CLOUD_PROVIDERS:
-            # formato provedor/modelo, ex.: openrouter/moonshotai/kimi-k3
+        spec = CLOUD_PROVIDERS.get(model.split("/", 1)[0]) if "/" in model else None
+        if spec and base_url in ("", spec["base_url"]):
+            # formato provedor/modelo, ex.: openrouter/moonshotai/kimi-k3. Com outro endereço
+            # é só o nome do modelo: openai/gpt-oss-20b num servidor local não vai para a OpenAI
             self.provider_name, model_name = model.split("/", 1)
-            spec = CLOUD_PROVIDERS[self.provider_name]
             self.current_model = model_name
             self.base_url = spec["base_url"]
             self.api_key = api_key or load_dotenv_key(spec["key_env"]) or ""
@@ -125,6 +132,24 @@ class TerminalSession:
     def _open_storage(self) -> Storage:
         """Nova conexão SQLite por chamada (ThreadingHTTPServer usa threads distintas)."""
         return Storage(self.storage.db_path, self.storage.event_path)
+
+    def run_line(self, line: str) -> dict:
+        """Uma linha do terminal: use e key mudam a sessão, o resto vai para execute()."""
+        word, _, rest = line.strip().partition(" ")
+        word, rest = word.lower(), rest.strip()
+        if word == "use":
+            if not rest:
+                return {"error": "uso: use <modelo> [base_url]"}
+            model, _, base_url = rest.partition(" ")
+            result = self.configure(model, base_url.strip())
+            return {"output": f"modelo ativo: {result['current']} provedor={result['provider']} base_url={result['base_url']} chave={'ok' if result['api_key_set'] else 'FALTA'}", "route": "config"}
+        if word == "key":
+            if not rest or self.current_model == "mock":
+                return {"error": "uso: key <api_key>, depois de escolher o modelo com use"}
+            # o endereço vai junto: openai/gpt-5-mini do OpenRouter não pode virar provedor OpenAI
+            self.configure(self.current_model, self.base_url, rest)
+            return {"output": "api_key definida: True", "route": "config"}
+        return self.execute(line)
 
     def execute(self, command: str) -> dict:
         storage = self._open_storage()
@@ -187,7 +212,7 @@ class TerminalSession:
         if route == "model":
             ctx = inner.get("context", {})
             mode = "think" if deep else "model"
-            output = f"[rota={mode} modelo={self.current_model} ctx={ctx.get('token_estimate', '?')} tokens]\n{inner.get('response', '')}"
+            output = f"[rota={mode} modelo={getattr(provider, 'model', 'mock')} ctx={ctx.get('token_estimate', '?')} tokens]\n{inner.get('response', '')}"
             return {"output": output, "route": mode, "task_id": task_id, "context": ctx}
         if route == "deterministic":
             lines = [f"{t['id']} [{t['status']}] {t['title']}" for t in inner["tasks"]]
@@ -229,23 +254,16 @@ qualquer outro texto vira tarefa do agente (roteador + Context Compiler){reset}
                 tag = f" [{m['kind']}]" if m["kind"] != "mock" else " [local, grátis]"
                 print(f"{gray}  {m['name']}{tag}{reset}")
             continue
-        if line.startswith("use "):
-            parts = line.split(maxsplit=2)
-            result = session.configure(parts[1], parts[2] if len(parts) > 2 else "")
-            print(f"{gray}modelo ativo: {result['current']} provedor={result.get('provider')} base_url={result['base_url']} chave={'ok' if result['api_key_set'] else 'FALTA'}{reset}")
-            continue
-        if line.startswith("key "):
-            result = session.configure(session.current_model, api_key=line.split(maxsplit=1)[1])
-            print(f"{gray}api_key definida: {result['api_key_set']}{reset}")
-            continue
-        result = session.execute(line)
+        result = session.run_line(line)
         if result.get("error"):
             print(f"{red}{result['error']}{reset}")
         else:
-            print(f"{green}{result['output']}{reset}")
+            print(f"{gray if result.get('route') == 'config' else green}{result['output']}{reset}")
 
 
 def handler(storage: Storage, session: TerminalSession):
+    from .providers import CLOUD_PROVIDERS
+
     class DashboardHandler(BaseHTTPRequestHandler):
         def _send(self, body: bytes, content_type: str, code: int = 200):
             self.send_response(code)
@@ -254,7 +272,21 @@ def handler(storage: Storage, session: TerminalSession):
             self.end_headers()
             self.wfile.write(body)
 
+        def _local_host(self) -> bool:
+            """Bloqueia DNS rebinding: um site que aponta o próprio domínio para 127.0.0.1 manda o Host dele."""
+            return self._hostname("//" + self.headers.get("Host", "")) in LOCAL_HOSTS
+
+        @staticmethod
+        def _hostname(url: str) -> str | None:
+            try:
+                return urllib.parse.urlsplit(url).hostname
+            except ValueError:
+                return None
+
         def do_GET(self):
+            if not self._local_host():
+                self.send_error(403, "origem não permitida")
+                return
             if self.path == "/api/state":
                 request_storage = Storage(storage.db_path, storage.event_path)
                 try:
@@ -263,7 +295,9 @@ def handler(storage: Storage, session: TerminalSession):
                     request_storage.close()
                 self._send(json.dumps(state, ensure_ascii=False).encode(), "application/json")
             elif self.path == "/api/models":
-                body = {"models": session.available_models(), "current": session.current_model}
+                # mesmo formato da lista (provedor/modelo), para a tela marcar o modelo certo
+                prefix = f"{session.provider_name}/" if session.provider_name in CLOUD_PROVIDERS else ""
+                body = {"models": session.available_models(), "current": prefix + session.current_model}
                 self._send(json.dumps(body).encode(), "application/json")
             elif self.path == "/":
                 self._send(HTML.encode(), "text/html; charset=utf-8")
@@ -281,22 +315,27 @@ def handler(storage: Storage, session: TerminalSession):
             origin = self.headers.get("Origin")
             if origin is None:
                 return True
-            host = urllib.parse.urlsplit(origin).hostname
-            return host in {"127.0.0.1", "localhost", "::1"}
+            return self._hostname(origin) in LOCAL_HOSTS
 
         def do_POST(self):
-            if not self._same_origin():
+            if not self._local_host() or not self._same_origin():
                 self.send_error(403, "origem não permitida")
                 return
-            length = int(self.headers.get("Content-Length", 0))
             try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length < 0:
+                    raise ValueError(length)
                 payload = json.loads(self.rfile.read(length) or b"{}")
-            except json.JSONDecodeError:
-                payload = {}
+                if not isinstance(payload, dict) or not all(isinstance(value, str) for value in payload.values()):
+                    raise ValueError("esperado um objeto só com textos")
+                "".join(payload.values()).encode()  # texto que não vira UTF-8 quebraria o SQLite
+            except ValueError:
+                self._send(json.dumps({"error": "pedido inválido"}).encode(), "application/json", 400)
+                return
             if self.path == "/api/config":
                 body = session.configure(payload.get("model", ""), payload.get("base_url", ""), payload.get("api_key", ""))
             elif self.path == "/api/exec":
-                body = session.execute(payload.get("command", ""))
+                body = session.run_line(payload.get("command", ""))
             else:
                 self.send_error(404)
                 return
@@ -309,4 +348,8 @@ def handler(storage: Storage, session: TerminalSession):
 
 def serve(storage: Storage, host: str = "127.0.0.1", port: int = 8766, workspace: Path | None = None) -> None:
     session = TerminalSession(storage, workspace or Path.cwd())
-    ThreadingHTTPServer((host, port), handler(storage, session)).serve_forever()
+    with ThreadingHTTPServer((host, port), handler(storage, session)) as server:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nsaindo.")
