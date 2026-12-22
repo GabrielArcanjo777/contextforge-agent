@@ -1,0 +1,143 @@
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("fonts/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+/* papel azulado, tinta de caneta e marca-texto: o amarelo só aparece no que vai para o modelo */
+:root {
+  --desk: #e9eef5;
+  --sheet: #ffffff;
+  --ink: #1c2b57;
+  --pencil: #51608a;
+  --rule: #c5cfdf;
+  --marker: #ffe24d;
+  --error: #a4231f;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+  background: var(--desk);
+  color: var(--ink);
+  font: 1.0625rem/1.5 "Schibsted Grotesk", "Segoe UI", Roboto, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+header, main { max-width: 72rem; margin-inline: auto; padding-inline: 1rem; }
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 1.5rem;
+  padding-block: .5rem;
+}
+header p { font-weight: 700; }
+a { color: inherit; text-underline-offset: .2em; }
+header a { display: inline-flex; align-items: center; min-height: 44px; }
+
+h1 {
+  max-width: 15ch;
+  font-size: clamp(2.25rem, 1.6rem + 3vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1.03;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+h2 { font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
+
+.intro { padding-block: 1.5rem 2rem; }
+.intro p { max-width: 60ch; margin-top: 1rem; }
+.hint { color: var(--pencil); font-size: .9375rem; line-height: 1.45; }
+
+form { display: grid; }
+label { margin-bottom: .375rem; font-weight: 600; }
+input {
+  width: 100%;
+  min-height: 48px;
+  padding: .5rem .75rem;
+  border: 1.5px solid var(--pencil);
+  border-radius: 3px;
+  background: var(--sheet);
+  color: inherit;
+  font: inherit;
+}
+button {
+  justify-self: start;
+  min-height: 48px;
+  margin-top: .75rem;
+  padding: .5rem 1.25rem;
+  border: 0;
+  border-radius: 3px;
+  background: var(--ink);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { background: #31437a; }
+button:disabled { background: var(--rule); color: var(--pencil); cursor: default; }
+:focus-visible { outline: 3px solid #2f6fe4; outline-offset: 2px; }
+
+#ask .hint { margin-top: .75rem; }
+.status { margin-top: 1.25rem; padding-left: .875rem; border-left: 4px solid var(--ink); }
+.status.failed { border-color: var(--error); }
+.failed #status-text { color: var(--error); font-weight: 600; }
+
+#answer { margin-top: 1.75rem; }
+pre {
+  max-height: 16rem;
+  margin-top: .5rem;
+  overflow-y: auto;
+  font: .9375rem/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+#remember { margin-top: 2rem; }
+#remember label { margin-top: 1rem; }
+#remember .hint { margin-top: .25rem; }
+.note { min-height: 1.5em; margin-top: .5rem; }
+
+.saved { margin-top: 2rem; padding: 1.25rem 1rem; background: var(--sheet); }
+main { padding-bottom: 3rem; }
+.summary { max-width: 52ch; margin-top: .5rem; }
+
+.strip { display: flex; gap: 2px; height: 2.25rem; margin-block: 1.25rem .5rem; }
+.strip span { flex: 1 1 0; min-width: 2px; border: 1.5px solid var(--rule); }
+.strip .used { border-color: var(--ink); background: var(--marker); }
+
+ul { padding: 0; list-style: none; }
+li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding-block: .75rem;
+  border-bottom: 1px solid var(--rule);
+}
+.title { padding: .1em .2em; margin-left: -.2em; font-weight: 600; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.used .title { background: var(--marker); animation: mark .3s ease-out; }
+.detail { display: block; color: var(--pencil); font-size: .9375rem; }
+.tokens { flex: none; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.saved > .hint { margin-top: 1rem; max-width: 60ch; }
+
+@keyframes mark { from { background: transparent; } }
+
+@media (min-width: 60rem) {
+  main {
+    display: grid;
+    grid-template: auto auto 1fr / minmax(0, 5fr) minmax(0, 6fr);
+    column-gap: 4rem;
+  }
+  .intro, .actions, #remember { grid-column: 1; }
+  #remember { align-self: start; }
+  .saved { grid-area: 1 / 2 / span 3; align-self: start; margin-top: 1.5rem; padding: 1.75rem 2rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .used .title { animation: none; }
+}

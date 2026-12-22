@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Demo do ContextForge Agent: pergunte e veja quais itens da memória do projeto vão para o modelo e quantos tokens isso custa.">
+<meta name="theme-color" content="#e9eef5">
+<title>ContextForge Agent: testar no navegador</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<header>
+  <p>ContextForge Agent</p>
+  <a href="https://github.com/GabrielArcanjo777/contextforge-agent">Código no GitHub</a>
+</header>
+
+<main>
+  <div class="intro">
+    <h1>Só o que está marcado vai para o modelo</h1>
+    <p>O agente guarda tarefas, decisões e bugs de um projeto. A cada pergunta, ele escolhe o que cabe em um limite de tokens e deixa o resto de fora.</p>
+    <p>A escolha é feita aqui no seu navegador, pelo mesmo código Python do repositório. O modelo é simulado: ele não pensa na pergunta, só confirma o que recebeu.</p>
+  </div>
+
+  <div class="actions">
+    <form id="ask">
+      <label for="question">Pergunta para o agente</label>
+      <input id="question" type="text" autocomplete="off" maxlength="300" value="Como economizar tokens?">
+      <button type="submit" disabled>Perguntar</button>
+      <p class="hint">Experimente também “listar tarefas”: a resposta sai do banco, sem chamar o modelo.</p>
+    </form>
+
+    <div id="status" class="status" role="status">
+      <p id="status-text">Preparando a demo</p>
+      <p id="status-time" class="hint" aria-hidden="true"></p>
+      <p id="status-detail" class="hint" hidden></p>
+      <button id="retry" type="button" hidden>Tentar de novo</button>
+    </div>
+
+    <section id="answer" aria-labelledby="answer-title" hidden>
+      <h2 id="answer-title">Resposta</h2>
+      <pre id="output" tabindex="0"></pre>
+    </section>
+  </div>
+
+  <section id="saved" class="saved" aria-labelledby="saved-title">
+    <h2 id="saved-title">O que está salvo no projeto</h2>
+    <p id="summary" class="summary" role="status">A lista aparece quando o Python terminar de carregar.</p>
+    <div id="strip" class="strip" aria-hidden="true"></div>
+    <ul id="items"></ul>
+    <p id="estimate-note" class="hint" hidden>Tokens estimados pelo número de caracteres, 4 por token. O total enviado inclui o objetivo e a estrutura do pacote, por isso passa um pouco da soma dos itens.</p>
+  </section>
+
+  <form id="remember">
+    <h2>Guardar uma memória</h2>
+    <p class="hint">Ela fica no SQLite e entra nas próximas perguntas. Ao recarregar a página, tudo volta ao início.</p>
+    <label for="memory-name">Nome</label>
+    <input id="memory-name" type="text" autocomplete="off" maxlength="40" value="Deploy">
+    <label for="memory-text">O que lembrar</label>
+    <input id="memory-text" type="text" autocomplete="off" maxlength="2500" value="Nunca publicar na sexta-feira">
+    <button type="submit" disabled>Guardar memória</button>
+    <p id="memory-note" class="note" role="status"></p>
+  </form>
+</main>
+</body>
+</html>
