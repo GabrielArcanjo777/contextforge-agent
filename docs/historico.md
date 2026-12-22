@@ -30,3 +30,30 @@ Também:
 - `ROADMAP.md` reescrito: separa o que está feito, o que é mínimo e o que não existe.
 - CI no GitHub Actions (Python 3.11 e 3.13, testes, guarda de segredos, demo).
 - `AGENTS.md`, `docs/`, `demandas/`, `.agents/skills/`.
+
+## 22/dez/2026: compilador e demo no navegador
+
+- O compilador respeita o orçamento, segue a ordem de prioridade documentada e só considera o checkpoint mais recente.
+- `think` usava menos contexto que uma pergunta normal; agora são 6000 e 2000 tokens.
+- A demo mede o estado antes de rodar. O número antigo (651 → 456) incluía checkpoints criados pela própria demo; o atual é 825 → 452 em um cenário maior.
+- Demo web em `web/`, montada por `scripts/build_demo.py` com o `agent/` atual.
+- `use <modelo> <base_url>` e `key` funcionam: antes o terminal mostrava o modelo escolhido, mas quem respondia era o mock. Chave do ambiente continua indo só para o host do seu provedor.
+- README e ROADMAP deixam de dizer que o terminal usa o cache.
+
+## 22/dez/2026: auditoria
+
+Cada item tem um teste em `tests/test_defeitos.py` que falhava antes.
+
+- **Chaves**: a da OpenAI ia para o endereço de `OPENAI_BASE_URL`; `key` depois de `use openrouter/openai/...` mandava a chave do OpenRouter para a OpenAI; redirecionamento levava a chave para outro host; `GITHUB_TOKEN` ia para qualquer `base_url`; chave do ambiente podia sair por http.
+- **`use openai/<modelo> <base_url>`** ignorava o endereço e falava com a OpenAI.
+- **Painel**: DNS rebinding lia `/api/state`; corpo inválido derrubava a conexão; `use` e `key` iam para o modelo como pergunta, e a chave ficava no log.
+- **Dois processos** no mesmo banco geravam o mesmo ID e um apagava o registro do outro; na fila, os dois pegavam o mesmo job.
+- **Log**: U+2028 num texto salvo quebrava o `rebuild`; sem log, o `rebuild` apagava o banco; falha ao gravar o log deixava banco e log diferentes.
+- **Memórias** `C++` e `C#` dividiam o mesmo ID, e a segunda apagava a primeira.
+- **Orçamento**: a tarefa atual, sozinha, podia passar do limite; `chars_per_token` era ignorado.
+- **Terminal**: endereço errado ou resposta que não é JSON encerrava o `shell`; com `OPENAI_MODEL` definido, aparecia esse nome e quem respondia era o mock.
+- **CLI**: `analyze` lia arquivo fora do projeto; `verify` saía com 0 mesmo com teste falhando; entrada errada mostrava traceback.
+- **Ferramentas**: `git` e indexador saíam da pasta do projeto; uma linha de 3000 espaços prendia o indexador por mais de um minuto; `Redactor` não mascarava JSON.
+- **Instalação**: `pip install .` falhava, e o extra `treesitter` instalava uma versão incompatível.
+- **`check_secrets.py`** pulava arquivo com acento no nome e não conhecia chave do GitHub.
+- 7 testes novos em `tests/test_agent.py` para regras que podiam ser quebradas sem nenhum teste falhar. 77 testes no total.

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import tempfile
 from pathlib import Path
 
@@ -33,22 +34,44 @@ def advanced_demo(base: Path | None = None) -> dict:
     return result
 
 
+DEMO_BUDGET = 500
+
+
+def seed_demo(state: StateEngine) -> str:
+    """Estado de exemplo: a tarefa atual e o que tem a ver com ela, mais assuntos de outras partes do projeto."""
+    decision = state.create("decision", "Usar SQLite", "Persistência local simples e verificável", tags=["storage"])
+    file_ref = state.create("file", "agent/context.py", "Context Compiler", metadata={"path": "agent/context.py"})
+    task = state.create("task", "Compilar contexto mínimo", "Selecionar somente memórias relevantes", status="in_progress", scope="agent/context", relations=[decision.id, file_ref.id])
+    state.create("fact", "Sem banco vetorial na V1", scope="agent/context")
+    state.create("bug", "Orçamento pequeno pode omitir fatos", scope="agent/context", relations=[task.id])
+    # outros assuntos do projeto, sem ligação com a tarefa atual
+    other = state.create("task", "Painel HTTP local", "Terminal no navegador em 127.0.0.1", scope="agent/dashboard")
+    state.create("decision", "Painel só aceita POST da própria origem", "Bloqueia CSRF de outro site aberto no navegador", scope="agent/dashboard", relations=[other.id])
+    state.create("file", "agent/dashboard.py", "Painel HTTP e TerminalSession", scope="agent/dashboard", metadata={"path": "agent/dashboard.py"})
+    state.create("decision", "Cada chave só vai para o host do seu provedor", "OPENAI_API_KEY só para api.openai.com", scope="agent/providers")
+    state.create("fact", "CI roda em Python 3.11 e 3.13", scope="ci")
+    return task.id
+
+
 def demo(base: Path | None = None) -> dict:
     root = base or Path(tempfile.mkdtemp(prefix="context-agent-"))
     storage = Storage(root / "data/agent.db", root / "data/events.jsonl")
     state = StateEngine(storage)
-    decision = state.create("decision", "Usar SQLite", "Persistência local simples e verificável", tags=["storage"])
-    file_ref = state.create("file", "agent/context.py", "Context Compiler", metadata={"path": "agent/context.py"})
-    task = state.create("task", "Compilar contexto mínimo", "Selecionar somente memórias relevantes", scope="agent/context", relations=[decision.id, file_ref.id])
-    state.create("fact", "Sem banco vetorial na V1", scope="architecture")
-    state.create("bug", "Orçamento pequeno pode omitir fatos", scope="agent/context", relations=[task.id])
-    runtime = Orchestrator(storage, Path.cwd())
-    result = runtime.run("Implemente a compilação de contexto", task.id, "Economizar tokens", 900)
-    state.complete_task(task.id)
-    checkpoint = state.checkpoint("Economizar tokens", task.id, "Adicionar provedor real configurável")
+    task_id = seed_demo(state)
+    # estado completo que o compilador tinha para escolher, medido antes da execução
     raw = TokenEstimator().estimate([x.to_dict() for x in storage.list()])
-    used = result["result"]["context"]["token_estimate"]
-    output = {"root": str(root), "raw_tokens": raw, "compiled_tokens": used, "saved_percent": round((1 - used / raw) * 100, 1), "handoff": state.handoff(checkpoint.id), "result": result["result"]["response"]}
+    runtime = Orchestrator(storage, Path.cwd())
+    result = runtime.run("Implemente a compilação de contexto", task_id, "Economizar tokens", DEMO_BUDGET)
+    context = result["result"]["context"]
+    state.complete_task(task_id)
+    checkpoint = state.checkpoint("Economizar tokens", task_id, "Adicionar provedor real configurável")
+    used = context["token_estimate"]
+    selected = [x["id"] for key in ("relevant_files", "relevant_decisions", "relevant_facts", "relevant_bugs") for x in context[key]]
+    output = {
+        "root": str(root), "budget": DEMO_BUDGET, "raw_tokens": raw, "compiled_tokens": used,
+        "saved_percent": round((1 - used / raw) * 100, 1), "selected": selected, "omitted": context["omitted_ids"],
+        "handoff": state.handoff(checkpoint.id), "result": result["result"]["response"],
+    }
     storage.close()
     return output
 
@@ -72,7 +95,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     root = (args.workspace or Path.cwd()).resolve()
     data = root / ".ai-agent"
-    storage = Storage(data / "agent.db", data / "events.jsonl")
+    try:
+        storage = Storage(data / "agent.db", data / "events.jsonl")
+    except sqlite3.DatabaseError as error:
+        parser.error(f"não abri {data / 'agent.db'} ({error}). Se o arquivo estiver corrompido, mova-o para outro lugar e rode rebuild")
+    code = 0
     if args.command == "init":
         state = StateEngine(storage)
         task = state.create("task", "Definir primeira tarefa", status="open") if not storage.list("task") else storage.list("task")[-1]
@@ -80,16 +107,25 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "state":
         print(json.dumps([entity.to_dict() for entity in storage.list()], indent=2, ensure_ascii=False))
     elif args.command == "rebuild":
-        print(json.dumps({"rebuilt_entities": storage.rebuild_database()}))
+        try:
+            print(json.dumps({"rebuilt_entities": storage.rebuild_database()}))
+        except ValueError as error:
+            parser.error(f"rebuild não mudou nada: {error}")
     elif args.command == "verify":
         from .verifier import DeterministicVerifier
         result = DeterministicVerifier(root).run(["python", "-m", "unittest", "discover", "-s", "tests", "-v"])
         print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+        code = 0 if result.passed else 1
     elif args.command == "analyze":
         from .analyzer import PythonAnalyzer
+        from .tools import LocalTools
         if not args.path:
             parser.error("analyze exige --path")
-        print(json.dumps(PythonAnalyzer().analyze(root / args.path), indent=2, ensure_ascii=False))
+        try:
+            analysis = PythonAnalyzer().analyze(LocalTools(root)._safe(args.path))
+        except (OSError, SyntaxError, ValueError) as error:
+            parser.error(f"não analisei {args.path}: {error}")
+        print(json.dumps(analysis, indent=2, ensure_ascii=False))
     elif args.command == "create":
         if not args.kind or not args.title:
             parser.error("create exige --kind e --title")
@@ -97,7 +133,11 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "complete":
         if not args.id:
             parser.error("complete exige --id")
-        print(json.dumps(StateEngine(storage).complete_task(args.id).to_dict(), indent=2, ensure_ascii=False))
+        try:
+            task = StateEngine(storage).complete_task(args.id)
+        except (KeyError, ValueError):
+            parser.error(f"{args.id} não é uma tarefa deste projeto")
+        print(json.dumps(task.to_dict(), indent=2, ensure_ascii=False))
     elif args.command == "shell":
         from .dashboard import repl
         repl(storage, root)
@@ -106,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "serve":
         from .dashboard import serve
         print(f"Terminal: http://127.0.0.1:{args.port}")
-        serve(storage, port=args.port, workspace=root)
+        try:
+            serve(storage, port=args.port, workspace=root)
+        except (OSError, OverflowError) as error:
+            parser.error(f"não abri a porta {args.port}: {error}")
     storage.close()
-    return 0
+    return code

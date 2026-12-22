@@ -6,6 +6,9 @@ from pathlib import Path
 
 
 class LocalTools:
+    # .ai-agent é o próprio banco do agente; não é arquivo do projeto
+    ignored = {".git", ".ai-agent", "__pycache__"}
+
     def __init__(self, root: str | Path):
         self.root = Path(root).resolve()
 
@@ -16,7 +19,8 @@ class LocalTools:
         return target
 
     def list_files(self) -> list[str]:
-        return sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file() and ".git" not in p.parts)
+        files = (p.relative_to(self.root) for p in self.root.rglob("*") if p.is_file())
+        return sorted(str(p) for p in files if not self.ignored & set(p.parts))
 
     def read_file(self, path: str, max_chars: int = 20000) -> str:
         return self._safe(path).read_text(encoding="utf-8")[:max_chars]
@@ -29,7 +33,8 @@ class LocalTools:
         return hashlib.sha256(self._safe(path).read_bytes()).hexdigest()
 
     def git(self, command: str) -> str:
-        allowed = {"status": ["status", "--short"], "diff": ["diff", "--"], "changed": ["diff", "--name-only", "HEAD", "--"]}
+        # o "." limita à pasta do projeto quando ela fica dentro de um repositório maior
+        allowed = {"status": ["status", "--short", "--", "."], "diff": ["diff", "--", "."], "changed": ["diff", "--name-only", "HEAD", "--", "."]}
         if command not in allowed:
             raise ValueError("Comando Git não permitido")
         result = subprocess.run(["git", *allowed[command]], cwd=self.root, capture_output=True, text=True, check=False)

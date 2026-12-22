@@ -18,7 +18,7 @@ class PermissionPolicy:
 
 class Redactor:
     patterns = [
-        re.compile(r"(?i)(api[_-]?key|token|secret|password)\s*[:=]\s*[^\s,;]+"),
+        re.compile(r"(?i)(api[_-]?key|token|secret|password)['\"]?\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"),
         re.compile(r"\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,})\b"),
     ]
 
