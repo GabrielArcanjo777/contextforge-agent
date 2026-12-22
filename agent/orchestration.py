@@ -44,6 +44,8 @@ class PersistentJobQueue:
 
     def claim(self) -> dict | None:
         with self.lock, self.connection:
+            # trava antes de ler, para outro processo não pegar o mesmo job
+            self.connection.execute("BEGIN IMMEDIATE")
             row = self.connection.execute("SELECT * FROM jobs WHERE status='pending' AND attempts < max_attempts ORDER BY id LIMIT 1").fetchone()
             if not row:
                 return None

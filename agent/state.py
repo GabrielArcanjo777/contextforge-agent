@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import re
 from typing import Any
 
 from .models import Entity
@@ -63,8 +65,7 @@ class StateEngine:
 
     def remember(self, name: str, body: str, tags: list[str] | None = None, scope: str = "memory") -> Entity:
         """Memória nomeada reutilizável: upsert por nome (não duplica)."""
-        slug = self._memory_id(name)
-        existing = self.storage.get(slug)
+        slug, existing = self._find_memory(name)
         if existing:
             return self.update(slug, body=body, tags=tags or existing.tags, status="open")
         entity = Entity(id=slug, kind="fact", title=name, body=body, tags=tags or [], scope=scope)
@@ -80,7 +81,7 @@ class StateEngine:
 
     def forget(self, name: str) -> bool:
         try:
-            entity = self.storage.get(self._memory_id(name))
+            _, entity = self._find_memory(name)
         except ValueError:
             return False
         if not entity or entity.status == "archived":
@@ -88,6 +89,18 @@ class StateEngine:
         entity.status = "archived"
         self.storage.save(entity, "memory_archived")
         return True
+
+    def _find_memory(self, name: str) -> tuple[str, Entity | None]:
+        """ID e memória com esse nome. C++ e C# dão o mesmo ID; o segundo ganha um sufixo próprio."""
+        def key(text: str) -> str:
+            return re.sub(r"[\s_-]+", " ", text.lower()).strip()
+
+        slug = self._memory_id(name)
+        existing = self.storage.get(slug)
+        if existing and key(existing.title) != key(name):
+            slug += "-" + hashlib.sha256(key(name).encode()).hexdigest()[:8].upper()
+            existing = self.storage.get(slug)
+        return slug, existing
 
     @staticmethod
     def _memory_id(name: str) -> str:

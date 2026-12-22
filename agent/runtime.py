@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from .context import ContextCompiler
+from .context import ContextCompiler, TokenEstimator
 from .config import Settings
 from .delta import DeltaWriter
 from .state import StateEngine
@@ -75,7 +75,7 @@ class Orchestrator:
         self.storage = storage
         self.settings = settings or Settings()
         self.state = StateEngine(storage)
-        self.compiler = ContextCompiler(storage)
+        self.compiler = ContextCompiler(storage, TokenEstimator(self.settings.chars_per_token))
         self.tools = LocalTools(root)
         self.model = model or MockModel()
         self.router = RuleRouter()
