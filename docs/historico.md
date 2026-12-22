@@ -30,3 +30,11 @@ Também:
 - `ROADMAP.md` reescrito: separa o que está feito, o que é mínimo e o que não existe.
 - CI no GitHub Actions (Python 3.11 e 3.13, testes, guarda de segredos, demo).
 - `AGENTS.md`, `docs/`, `demandas/`, `.agents/skills/`.
+
+## 22/dez/2026: compilador e demo no navegador
+
+- O compilador respeita o orçamento, segue a ordem de prioridade documentada e só considera o checkpoint mais recente.
+- `think` usava menos contexto que uma pergunta normal; agora são 6000 e 2000 tokens.
+- A demo mede o estado antes de rodar. O número antigo (651 → 456) incluía checkpoints criados pela própria demo; o atual é 825 → 452 em um cenário maior.
+- Demo web em `web/`, montada por `scripts/build_demo.py` com o `agent/` atual.
+- README e ROADMAP deixam de dizer que Ollama, `key` e o cache funcionam pelo terminal. 39 testes no total.
