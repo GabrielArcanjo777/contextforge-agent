@@ -5,7 +5,7 @@ const PROJECT = "/home/pyodide/projeto";
 let demo;
 
 async function load() {
-  postMessage({ type: "loading", text: "Baixando o Python para o navegador, até 13 MB na primeira vez" });
+  postMessage({ type: "loading", text: "Baixando o Python para o navegador, até 14 MB na primeira vez" });
   const { loadPyodide } = await import(PYODIDE + "pyodide.mjs");
   const python = await loadPyodide({ indexURL: PYODIDE });
 
