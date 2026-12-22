@@ -107,6 +107,7 @@ main { padding-bottom: 3rem; }
 .summary { max-width: 52ch; margin-top: .5rem; }
 
 .strip { display: flex; gap: 2px; height: 2.25rem; margin-block: 1.25rem .5rem; }
+.strip:empty { display: none; }
 .strip span { flex: 1 1 0; min-width: 2px; border: 1.5px solid var(--rule); }
 .strip .used { border-color: var(--ink); background: var(--marker); }
 
