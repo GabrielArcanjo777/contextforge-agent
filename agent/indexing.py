@@ -4,10 +4,14 @@ import re
 from pathlib import Path
 
 
+# palavra, tipo e nome seguidos de "(". O tipo termina em caractere que não é espaço:
+# sem isso, uma linha longa faz a busca levar minutos
+METHOD = r"\w\s[\w<>\[\], ?]*?[\w<>\[\],?]\s+(\w+)\s*\("
+
 PATTERNS = {
     ".py": [("class", r"^\s*class\s+(\w+)"), ("function", r"^\s*(?:async\s+)?def\s+(\w+)")],
-    ".java": [("class", r"\b(?:class|interface|enum)\s+(\w+)"), ("method", r"\b(?:public|private|protected|static|final|synchronized|abstract|native|\s)+[\w<>\[\], ?]+\s+(\w+)\s*\(")],
-    ".cs": [("class", r"\b(?:class|interface|record|enum|struct)\s+(\w+)"), ("method", r"\b(?:public|private|protected|internal|static|virtual|override|async|sealed|\s)+[\w<>\[\], ?]+\s+(\w+)\s*\(")],
+    ".java": [("class", r"\b(?:class|interface|enum)\s+(\w+)"), ("method", METHOD)],
+    ".cs": [("class", r"\b(?:class|interface|record|enum|struct)\s+(\w+)"), ("method", METHOD)],
     ".js": [("class", r"\bclass\s+(\w+)"), ("function", r"\bfunction\s+(\w+)"), ("function", r"\b(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?\(")],
     ".ts": [("class", r"\b(?:class|interface|type|enum)\s+(\w+)"), ("function", r"\bfunction\s+(\w+)"), ("function", r"\b(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?\(")],
 }
@@ -33,12 +37,14 @@ class MultiLanguageIndexer:
         return {"path": str(path), "language": path.suffix.lstrip("."), "symbols": symbols, "imports": imports, "lines": source.count("\n") + 1, "engine": "builtin"}
 
     def index_tree(self, root: str | Path) -> list[dict]:
-        root = Path(root)
-        return [self.analyze(path) for path in root.rglob("*") if path.is_file() and path.suffix.lower() in PATTERNS and ".git" not in path.parts]
+        root = Path(root).resolve()
+        return [self.analyze(path) for path in root.rglob("*") if path.is_file() and path.suffix.lower() in PATTERNS and ".git" not in path.parts and root in path.resolve().parents]
 
     @staticmethod
     def _tree_sitter(source: str, suffix: str) -> list[dict] | None:
-        languages = {".py": "python", ".java": "java", ".cs": "c_sharp", ".js": "javascript", ".ts": "typescript"}
+        languages = {".py": "python", ".java": "java", ".cs": "csharp", ".js": "javascript", ".ts": "typescript"}
+        if suffix not in languages:
+            return None
         try:
             from tree_sitter_language_pack import get_parser
         except ImportError:

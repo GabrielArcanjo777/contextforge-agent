@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from .context import ContextCompiler
+from .context import ContextCompiler, TokenEstimator
 from .config import Settings
 from .delta import DeltaWriter
 from .state import StateEngine
@@ -75,7 +75,7 @@ class Orchestrator:
         self.storage = storage
         self.settings = settings or Settings()
         self.state = StateEngine(storage)
-        self.compiler = ContextCompiler(storage)
+        self.compiler = ContextCompiler(storage, TokenEstimator(self.settings.chars_per_token))
         self.tools = LocalTools(root)
         self.model = model or MockModel()
         self.router = RuleRouter()
@@ -91,7 +91,7 @@ class Orchestrator:
         else:
             budget = max_context_tokens or (self.settings.max_context_tokens - self.settings.reserved_output_tokens)
             package = self.compiler.compile(task_id, goal, budget, max_memory_tokens=self.settings.max_memory_tokens, max_file_tokens=self.settings.max_file_tokens)
-            result = {"response": self.model.execute(request, package.to_dict()), "context": package.to_dict()}
+            result = {"response": self.model.execute(request, package.for_model()), "context": package.to_dict()}
             self.storage.metric("model_calls", 1, {"route": route.reason})
         self.storage.append_event("execution_completed", task_id, {"request": request, "route": route.target})
         self.deltas.write(updates=[f"{task_id}: execution_completed"], next_action="Review result")

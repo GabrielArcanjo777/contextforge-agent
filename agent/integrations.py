@@ -10,6 +10,8 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
+from .net import open_url
+
 
 class RestClient:
     def __init__(self, base_url: str, headers: dict[str, str] | None = None, timeout: int = 30, allow_writes: bool = False):
@@ -24,14 +26,16 @@ class RestClient:
         if data:
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(f"{self.base_url}/{path.lstrip('/')}", data=data, headers=headers, method=method)
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+        with open_url(request, timeout=self.timeout) as response:
             body = response.read()
             return json.loads(body) if body else None
 
 
 class GitHubAdapter:
     def __init__(self, token: str | None = None, base_url: str = "https://api.github.com", allow_writes: bool = False):
-        token = token or os.environ.get("GITHUB_TOKEN")
+        # o token do ambiente só vai para o GitHub; outro endereço precisa receber um explícito
+        if not token and base_url.rstrip("/") == "https://api.github.com":
+            token = os.environ.get("GITHUB_TOKEN")
         headers = {"User-Agent": "context-compiler-agent", "X-GitHub-Api-Version": "2022-11-28"}
         if token:
             headers["Authorization"] = f"Bearer {token}"

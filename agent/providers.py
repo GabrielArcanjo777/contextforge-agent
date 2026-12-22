@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import urllib.error
@@ -8,6 +9,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from .net import open_url
 from .runtime import ModelProvider
 
 
@@ -51,11 +53,12 @@ def key_env_for(base_url: str) -> str | None:
 
     Cada chave só vai para o host do próprio provedor. Para qualquer outro
     endereço (Ollama local, proxy, servidor desconhecido) nenhuma chave do
-    ambiente é usada: só a que o usuário passar explicitamente.
+    ambiente é usada: só a que o usuário passar explicitamente. Sem https
+    também não, porque a chave iria aberta pela rede.
     """
-    host = urllib.parse.urlsplit(base_url).hostname or ""
+    parts = urllib.parse.urlsplit(base_url)
     for spec in CLOUD_PROVIDERS.values():
-        if host == urllib.parse.urlsplit(spec["base_url"]).hostname:
+        if parts.scheme == "https" and parts.hostname == urllib.parse.urlsplit(spec["base_url"]).hostname:
             return spec["key_env"]
     return None
 
@@ -80,17 +83,25 @@ class OpenAICompatibleProvider(ModelProvider):
         else:
             payload = json.dumps({"model": self.model, "input": [{"role": "user", "content": [{"type": "input_text", "text": text}]}]}).encode()
             endpoint = f"{self.base_url}/responses"
-        request = urllib.request.Request(endpoint, data=payload, headers=self._headers(), method="POST")
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            request = urllib.request.Request(endpoint, data=payload, headers=self._headers(), method="POST")
+            with open_url(request, timeout=120) as response:
                 data = json.load(response)
         except urllib.error.HTTPError as error:
             detail = error.read().decode(errors="replace")[:2000]
             raise RuntimeError(f"Erro do provedor ({error.code}): {detail}") from error
-        if "choices" in data:
-            return (data["choices"][0].get("message", {}).get("content") or "").strip()
-        texts = [part.get("text", "") for item in data.get("output", []) for part in item.get("content", []) if part.get("type") == "output_text"]
-        return "\n".join(texts).strip()
+        except (http.client.HTTPException, ValueError) as error:
+            # sem o texto do erro: o de cabeçalho inválido traz a chave
+            raise RuntimeError(f"{self.base_url} não é um endereço válido ou não devolveu JSON ({type(error).__name__})") from error
+        try:
+            if data.get("error"):
+                raise RuntimeError(f"Erro do provedor: {str(data['error'])[:2000]}")
+            if "choices" in data:
+                return (data["choices"][0]["message"].get("content") or "").strip()
+            texts = [part.get("text", "") for item in data.get("output", []) for part in item.get("content", []) if part.get("type") == "output_text"]
+            return "\n".join(texts).strip()
+        except (AttributeError, IndexError, KeyError, TypeError) as error:
+            raise RuntimeError(f"{self.base_url} devolveu uma resposta em formato inesperado") from error
 
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json", "HTTP-Referer": "https://contextforge.local", "X-Title": "ContextForge Agent"}

@@ -8,5 +8,9 @@ version = "3.0.0"
 description = "Persistent, token-efficient orchestration runtime for AI agents"
 requires-python = ">=3.11"
 
+[tool.setuptools]
+packages = ["agent"]
+
 [project.optional-dependencies]
-treesitter = ["tree-sitter-language-pack>=0.9"]
+# a 1.x baixa os parsers da internet na hora do uso; a 2.x tirou o get_parser
+treesitter = ["tree-sitter-language-pack>=0.9,<1"]
