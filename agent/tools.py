@@ -15,8 +15,11 @@ class LocalTools:
             raise ValueError("Caminho fora do projeto")
         return target
 
+    # .ai-agent é o próprio banco do agente; não é arquivo do projeto
+    ignored = {".git", ".ai-agent", "__pycache__"}
+
     def list_files(self) -> list[str]:
-        return sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file() and ".git" not in p.parts)
+        return sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file() and not self.ignored & set(p.relative_to(self.root).parts))
 
     def read_file(self, path: str, max_chars: int = 20000) -> str:
         return self._safe(path).read_text(encoding="utf-8")[:max_chars]
