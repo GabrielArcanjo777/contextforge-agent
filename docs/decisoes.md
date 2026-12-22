@@ -28,7 +28,7 @@
 
 **Por quê:** servidor em `127.0.0.1` não é privado: qualquer página aberta pode mandar POST para ele. Um `text/plain` não dispara preflight de CORS.
 
-**Consequência:** POST exige `Content-Type: application/json` (força preflight, que o servidor não responde) e `Origin` local quando presente.
+**Consequência:** POST exige `Content-Type: application/json` (força preflight, que o servidor não responde) e `Origin` local quando presente. GET não manda `Origin`, então todo pedido também precisa ter `Host` local; sem isso, um site com DNS apontado para `127.0.0.1` lia o estado do projeto.
 
 ## D-007 — Documentação só afirma o que o código faz
 

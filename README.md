@@ -44,7 +44,7 @@ Python 3.11+. Nada para instalar.
 
 ```bash
 python -m agent demo                      # cenário de exemplo, modelo mock
-python -m unittest discover -s tests -v   # 40 testes, sem rede
+python -m unittest discover -s tests -v   # 77 testes, sem rede
 python -m agent shell --workspace <pasta-do-seu-projeto>
 ```
 
@@ -75,12 +75,12 @@ Na demo (`python -m agent demo`): o projeto de exemplo inteiro tem 825 tokens e 
 
 ## Segurança
 
-- Cada chave só vai para o host do seu provedor (`OPENAI_API_KEY` → `api.openai.com`, `OPENROUTER_API_KEY` → `openrouter.ai`). Nenhum outro host recebe chave do ambiente.
-- O painel recusa POST de outro site aberto no navegador (exige `application/json` e origem local).
+- Cada chave só vai para o host do seu provedor (`OPENAI_API_KEY` → `api.openai.com`, `OPENROUTER_API_KEY` → `openrouter.ai`, `GITHUB_TOKEN` → `api.github.com`), e só por https. Nenhum outro host recebe chave do ambiente, nem por redirecionamento.
+- O painel recusa POST de outro site aberto no navegador (exige `application/json` e origem local) e qualquer pedido com `Host` que não seja local (DNS rebinding).
 - Ferramentas presas ao diretório do projeto; Git só com comandos de leitura; escrita em GitHub/REST desligada por padrão.
 - `scripts/check_secrets.py` roda no CI e falha se aparecer chave nos arquivos rastreados.
 
-Os dois primeiros itens são correções da [demanda 001](demandas/001-chaves-e-painel-local/README.md).
+Os dois primeiros itens começaram na [demanda 001](demandas/001-chaves-e-painel-local/README.md); a auditoria de 22/dez/2026 achou casos que ela não cobria ([histórico](docs/historico.md)).
 
 ## Limitações
 
@@ -89,7 +89,7 @@ Os dois primeiros itens são correções da [demanda 001](demandas/001-chaves-e-
 - O cache por hash de arquivo e o `config.example.json` existem no código e têm teste, mas o terminal ainda não usa nenhum dos dois.
 - Na demo web a memória dura até recarregar a página.
 - GitHub, OAuth e REST são clientes mínimos: sem retry, sem renovação de token, nunca testados contra contas reais.
-- Estimativa de tokens por caracteres, não por tokenizador do modelo.
+- Estimativa de tokens por caracteres, não por tokenizador do modelo. Se só a tarefa atual já passa do orçamento, o texto dela é cortado.
 - Painel sem autenticação: feito para uso local, em `127.0.0.1`.
 
 ## O que eu aprendi

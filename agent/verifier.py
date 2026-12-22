@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -27,6 +28,9 @@ class DeterministicVerifier:
         allowed = {"python", "python3", "git", "ruff", "mypy"}
         if not command or Path(command[0]).name not in allowed:
             raise ValueError("Comando de verificação não permitido")
+        if command[0] in ("python", "python3"):
+            # o mesmo Python que está rodando; nem todo sistema tem "python" no PATH
+            command = [sys.executable, *command[1:]]
         started = time.perf_counter()
         result = subprocess.run(command, cwd=self.root, capture_output=True, text=True, timeout=timeout, check=False)
         return VerificationResult(command, result.returncode == 0, result.returncode, result.stdout[-10000:], result.stderr[-10000:], int((time.perf_counter() - started) * 1000))
