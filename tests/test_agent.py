@@ -63,6 +63,13 @@ class AgentTests(unittest.TestCase):
         self.assertLessEqual(package.token_estimate, 350)
         self.assertTrue(package.omitted_ids)
 
+    def test_compiler_ignores_other_tasks(self):
+        self.state.create("task", "Outra tarefa")
+        fact = self.state.create("fact", "Banco", "SQLite")
+        task = self.state.create("task", "Atual")
+        package = ContextCompiler(self.storage).compile(task.id, "Meta")
+        self.assertIn(fact.id, [f["id"] for f in package.relevant_facts])
+
     def test_router_and_orchestrator(self):
         task = self.state.create("task", "Executar")
         runtime = Orchestrator(self.storage, self.root, MockModel())
