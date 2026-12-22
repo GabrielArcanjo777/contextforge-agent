@@ -28,7 +28,7 @@ class ContextCompiler:
         if not task or task.kind != "task":
             raise KeyError(task_id)
         package = ContextPackage(current_task=task.to_dict(), goal=goal, constraints=constraints or [])
-        budget = max_tokens - self.estimator.estimate(package.to_dict())
+        budget = max_tokens - self.estimator.estimate(package.for_model())
         memory_budget = max_memory_tokens if max_memory_tokens is not None else budget
         file_budget = max_file_tokens if max_file_tokens is not None else budget
         candidates = self._candidates(task)
@@ -40,7 +40,9 @@ class ContextCompiler:
             if entity.kind == "checkpoint" and package.previous_checkpoint is not None:
                 continue
             value = entity.to_dict()
-            cost = self.estimator.estimate(value)
+            # +2: separador na lista e arredondamento para baixo de cada estimativa;
+            # sem isso a soma das partes fica menor que o pacote final e estoura o orçamento
+            cost = self.estimator.estimate(value) + 2
             category_budget = file_budget if entity.kind == "file" else memory_budget
             if cost > budget or cost > category_budget:
                 package.omitted_ids.append(entity.id)
@@ -55,7 +57,7 @@ class ContextCompiler:
                 file_budget -= cost
             else:
                 memory_budget -= cost
-        package.token_estimate = self.estimator.estimate(package.to_dict())
+        package.token_estimate = self.estimator.estimate(package.for_model())
         self.storage.metric("context_tokens", package.token_estimate, {"task": task_id, "budget": max_tokens})
         return package
 
@@ -65,15 +67,15 @@ class ContextCompiler:
         hot = {task.id, *task.relations}
         entities = [x for x in self.storage.list() if x.id != task.id and x.status != "archived"]
 
-        def score(entity: Entity) -> int:
+        def score(entity: Entity) -> tuple[int, int, int, int, int]:
             relation = 0 if entity.id in task.relations or task.id in entity.relations else 1
             scope = 0 if entity.scope == task.scope else 1
             kind = self.order.index(entity.kind) if entity.kind in self.order else 99
             named_memory = 0 if entity.id.startswith("MEM-") else 1
             temperature = {"hot": 0, "warm": 1, "cold": 2}[policy.classify(entity, hot)]
-            # named memories e hot primeiro; cold só entra se sobrar orçamento
-            return named_memory * 5 + relation * 10 + scope * 3 + temperature * 8 + kind
+            # ordem de prioridade: memória nomeada > ligada à tarefa > mesmo escopo > hot/warm/cold > tipo
+            return (named_memory, relation, scope, temperature, kind)
 
-        # empate de pontuação: o mais recente primeiro (sort estável)
+        # empate: o mais recente primeiro (sort estável)
         entities.sort(key=lambda entity: entity.updated_at, reverse=True)
         return sorted(entities, key=score)

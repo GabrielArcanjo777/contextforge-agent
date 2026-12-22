@@ -44,3 +44,9 @@ class ContextPackage:
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
+    def for_model(self) -> dict[str, Any]:
+        """O que vai para o modelo: a lista do que ficou de fora é só para inspeção."""
+        data = self.to_dict()
+        data.pop("omitted_ids")
+        return data
+
