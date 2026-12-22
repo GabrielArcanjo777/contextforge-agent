@@ -26,5 +26,7 @@ class Settings:
         settings = cls(**data)
         if settings.max_context_tokens <= settings.reserved_output_tokens:
             raise ValueError("O contexto deve ser maior que a reserva de saída")
+        if settings.chars_per_token <= 0:
+            raise ValueError("chars_per_token deve ser maior que zero")
         return settings
 

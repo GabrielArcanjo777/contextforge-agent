@@ -27,6 +27,7 @@ class ContextCompiler:
         if not task or task.kind != "task":
             raise KeyError(task_id)
         package = ContextPackage(current_task=task.to_dict(), goal=goal, constraints=constraints or [])
+        self._cut_task(package, max_tokens)
         budget = max_tokens - self.estimator.estimate(package.for_model())
         memory_budget = max_memory_tokens if max_memory_tokens is not None else budget
         file_budget = max_file_tokens if max_file_tokens is not None else budget
@@ -61,6 +62,21 @@ class ContextCompiler:
         package.token_estimate = self.estimator.estimate(package.for_model())
         self.storage.metric("context_tokens", package.token_estimate, {"task": task_id, "budget": max_tokens})
         return package
+
+    def _cut_task(self, package: ContextPackage, max_tokens: int) -> None:
+        """A tarefa atual sempre entra; se só ela já passa do orçamento, o texto dela é cortado."""
+        def fits() -> bool:
+            return self.estimator.estimate(package.for_model()) < max_tokens
+
+        for name in ("body", "title"):
+            if fits():
+                return
+            text, low, high = package.current_task[name], 0, len(package.current_task[name])
+            while low < high:
+                middle = (low + high + 1) // 2
+                package.current_task[name] = text[:middle] + "…"
+                low, high = (middle, high) if fits() else (low, middle - 1)
+            package.current_task[name] = text[:low] + "…" if low else ""
 
     def _candidates(self, task: Entity) -> list[Entity]:
         from .memory_policy import MemoryPolicy

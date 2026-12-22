@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterator
 
 from .models import Entity, now_iso
 
@@ -42,9 +43,17 @@ class Storage:
     def close(self) -> None:
         self.connection.close()
 
+    @contextmanager
+    def _write(self) -> Iterator[None]:
+        """Trava o banco já na leitura: outro processo espera, em vez de ler um valor que vai mudar."""
+        with self.connection:
+            if not self.connection.in_transaction:
+                self.connection.execute("BEGIN IMMEDIATE")
+            yield
+
     def next_id(self, kind: str) -> str:
         prefix = {"task":"TASK", "decision":"DEC", "bug":"BUG", "fact":"FACT", "file":"FILE", "checkpoint":"CHK"}[kind]
-        with self.connection:
+        with self._write():
             row = self.connection.execute("SELECT value FROM counters WHERE kind=?", (kind,)).fetchone()
             value = (row["value"] if row else 0) + 1
             self.connection.execute("INSERT INTO counters(kind,value) VALUES(?,?) ON CONFLICT(kind) DO UPDATE SET value=excluded.value", (kind, value))
@@ -57,9 +66,10 @@ class Storage:
             values[key] = json.dumps(values[key], ensure_ascii=False, sort_keys=True)
         columns = list(values)
         sql = f"INSERT INTO entities({','.join(columns)}) VALUES({','.join('?' for _ in columns)}) ON CONFLICT(id) DO UPDATE SET " + ",".join(f"{c}=excluded.{c}" for c in columns if c != "id")
-        with self.connection:
+        # o evento entra na mesma transação: se o log falhar, o banco volta atrás
+        with self._write():
             self.connection.execute(sql, tuple(values[c] for c in columns))
-        self.append_event(event_type, entity.id, entity.to_dict())
+            self.append_event(event_type, entity.id, entity.to_dict())
         return entity
 
     def get(self, entity_id: str) -> Entity | None:
@@ -84,7 +94,8 @@ class Storage:
     def events(self) -> list[dict[str, Any]]:
         if not self.event_path.exists():
             return []
-        return [json.loads(line) for line in self.event_path.read_text(encoding="utf-8").splitlines() if line]
+        # splitlines() também quebraria em U+2028 e U+0085, que podem estar dentro de um texto salvo
+        return [json.loads(line) for line in self.event_path.read_text(encoding="utf-8").split("\n") if line]
 
     def reconstruct(self) -> dict[str, dict[str, Any]]:
         state: dict[str, dict[str, Any]] = {}
@@ -94,8 +105,10 @@ class Storage:
         return state
 
     def rebuild_database(self) -> int:
-        state = self.reconstruct()
-        with self.connection:
+        with self._write():
+            state = self.reconstruct()
+            if not state and self.list():
+                raise ValueError("o log não tem nenhuma entidade; reconstruir apagaria o banco")
             self.connection.execute("DELETE FROM entities")
             self.connection.execute("DELETE FROM counters")
             for data in state.values():
