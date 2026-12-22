@@ -26,7 +26,7 @@ from agent.state import StateEngine
 from agent.storage import Storage
 from agent.tools import LocalTools
 from agent.verifier import DeterministicVerifier
-from agent.cli import advanced_demo
+from agent.cli import advanced_demo, demo, seed_demo
 
 
 class AgentTests(unittest.TestCase):
@@ -73,6 +73,27 @@ class AgentTests(unittest.TestCase):
         package = ContextCompiler(self.storage).compile(task.id, "Meta", max_tokens=400)
         self.assertEqual(package.previous_checkpoint["id"], latest.id)
         self.assertIn(fact.id, [f["id"] for f in package.relevant_facts])
+
+    def test_compiler_never_exceeds_budget(self):
+        task_id = seed_demo(self.state)
+        for budget in range(300, 1000, 25):
+            package = ContextCompiler(self.storage).compile(task_id, "Meta", max_tokens=budget)
+            self.assertLessEqual(package.token_estimate, budget)
+        # estado grande: a lista do que ficou de fora não pode entrar na conta nem ir para o modelo
+        for index in range(300):
+            self.state.create("fact", f"Fato solto {index}", scope="outro")
+        package = ContextCompiler(self.storage).compile(task_id, "Meta", max_tokens=500)
+        self.assertGreater(len(package.omitted_ids), 250)
+        self.assertLessEqual(package.token_estimate, 500)
+        self.assertNotIn("omitted_ids", package.for_model())
+
+    def test_demo_keeps_task_related_and_drops_other_modules(self):
+        result = demo(self.root / "demo")
+        # mede o estado que o compilador tinha antes de rodar, não o que a execução criou depois
+        self.assertLess(result["compiled_tokens"], result["raw_tokens"])
+        self.assertLessEqual(result["compiled_tokens"], result["budget"])
+        self.assertEqual(set(result["selected"]), {"FILE-001", "DEC-001", "FACT-001", "BUG-001"})
+        self.assertEqual(set(result["omitted"]), {"FILE-002", "DEC-002", "DEC-003", "FACT-002"})
 
     def test_compiler_ignores_other_tasks(self):
         self.state.create("task", "Outra tarefa")
