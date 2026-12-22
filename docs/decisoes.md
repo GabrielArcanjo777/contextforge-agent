@@ -10,7 +10,7 @@
 
 **Por quê:** "quais tarefas estão abertas?" não precisa de LLM. Responder do banco é grátis, instantâneo e não alucina.
 
-## D-003 — Memórias nomeadas sempre entram no contexto
+## D-003 — Memórias nomeadas entram primeiro no contexto
 
 **Por quê:** o que o usuário registrou de propósito (`remember stack: ...`) é o que ele espera que o agente nunca esqueça. O resto disputa o orçamento por relação e temperatura.
 
