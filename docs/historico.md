@@ -37,4 +37,5 @@ Também:
 - `think` usava menos contexto que uma pergunta normal; agora são 6000 e 2000 tokens.
 - A demo mede o estado antes de rodar. O número antigo (651 → 456) incluía checkpoints criados pela própria demo; o atual é 825 → 452 em um cenário maior.
 - Demo web em `web/`, montada por `scripts/build_demo.py` com o `agent/` atual.
-- README e ROADMAP deixam de dizer que Ollama, `key` e o cache funcionam pelo terminal. 39 testes no total.
+- `use <modelo> <base_url>` e `key` funcionam: antes o terminal mostrava o modelo escolhido, mas quem respondia era o mock. Chave do ambiente continua indo só para o host do seu provedor.
+- README e ROADMAP deixam de dizer que o terminal usa o cache. 40 testes no total.

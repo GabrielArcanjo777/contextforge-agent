@@ -98,7 +98,10 @@ class TerminalSession:
             self.current_model = model_name
             self.base_url = spec["base_url"]
             self.api_key = api_key or load_dotenv_key(spec["key_env"]) or ""
-        else:
+        elif self.current_model != "mock":
+            # mantém o provedor quando o endereço não muda (ex.: comando key depois de use)
+            host_kept = not base_url or base_url == self.base_url
+            self.provider_name = next((name for name, spec in CLOUD_PROVIDERS.items() if host_kept and spec["base_url"] == self.base_url), "custom")
             if base_url and base_url != self.base_url:
                 # Endereço novo: a chave antiga não pode seguir para outro host.
                 self.base_url = base_url
@@ -108,7 +111,7 @@ class TerminalSession:
         return {"current": self.current_model, "provider": self.provider_name, "base_url": self.base_url or None, "api_key_set": bool(self.api_key)}
 
     def _provider(self, deep: bool = False):
-        if getattr(self, "provider_name", "mock") == "mock" or self.current_model == "mock":
+        if self.provider_name == "mock" or self.current_model == "mock":
             from .runtime import MockModel
             return MockModel()
         from .providers import OpenAICompatibleProvider
@@ -175,7 +178,10 @@ class TerminalSession:
             return {"error": str(error)}
         runtime = Orchestrator(storage, self.workspace, model=provider)
         budget = THINK_TOKENS if deep else self.max_context_tokens
-        result = runtime.run(command, task_id, "Terminal ContextForge", max_context_tokens=budget)
+        try:
+            result = runtime.run(command, task_id, "Terminal ContextForge", max_context_tokens=budget)
+        except (RuntimeError, OSError) as error:
+            return {"error": f"o modelo não respondeu: {error}"}
         route = result["route"]["target"]
         inner = result["result"]
         if route == "model":

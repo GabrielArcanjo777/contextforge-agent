@@ -44,7 +44,7 @@ Python 3.11+. Nada para instalar.
 
 ```bash
 python -m agent demo                      # cenário de exemplo, modelo mock
-python -m unittest discover -s tests -v   # 39 testes, sem rede
+python -m unittest discover -s tests -v   # 40 testes, sem rede
 python -m agent shell --workspace <pasta-do-seu-projeto>
 ```
 
@@ -58,6 +58,8 @@ No terminal (`root@contextforge:~#`):
 | `think <pergunta>` | contexto de até 6000 tokens (pergunta normal: até 2000) e modelo de `OPENAI_THINK_MODEL`, se definido |
 | `use openrouter/<modelo>` | usa o OpenRouter com `OPENROUTER_API_KEY` do `.env` |
 | `use openai/<modelo>` | usa a OpenAI com `OPENAI_API_KEY` do `.env` |
+| `use <modelo> <base_url>` | usa um servidor compatível com a API da OpenAI, como o Ollama (`http://localhost:11434/v1`) |
+| `key <api_key>` | troca a chave do provedor atual, só nesta sessão |
 | `use mock` | volta para o modelo simulado, que é o padrão |
 | qualquer outro texto | vai para o roteador: palavras como `estado`/`tarefas` respondem do banco, `arquivo`/`git` listam arquivos, o resto vai ao modelo com o contexto compilado |
 
@@ -83,7 +85,7 @@ Os dois primeiros itens são correções da [demanda 001](demandas/001-chaves-e-
 ## Limitações
 
 - Economia de tokens medida só na demo.
-- Ollama e outros servidores próprios ainda não funcionam pelo terminal: `use <modelo> <base_url>` guarda o endereço, mas quem responde é o mock. O comando `key` tem o mesmo problema; a chave precisa estar no `.env`.
+- Servidor próprio (`use <modelo> <base_url>`) foi testado contra um servidor falso local, não contra um Ollama de verdade.
 - O cache por hash de arquivo e o `config.example.json` existem no código e têm teste, mas o terminal ainda não usa nenhum dos dois.
 - Na demo web a memória dura até recarregar a página.
 - GitHub, OAuth e REST são clientes mínimos: sem retry, sem renovação de token, nunca testados contra contas reais.

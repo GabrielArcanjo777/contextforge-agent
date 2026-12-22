@@ -26,7 +26,7 @@ Estado real, conferido no código em 22/dez/2026. "Mínimo" quer dizer que exist
 
 ## Não feito
 
-- Modelo em servidor próprio (Ollama) e comando `key` pelo terminal: a sessão guarda a configuração, mas responde com o mock.
+- Teste do servidor próprio contra um Ollama de verdade.
 - Compactação hierárquica (resumos por tarefa, módulo, versão e projeto).
 - Homologação de GitHub e OAuth contra contas reais.
 - Workers remotos.
