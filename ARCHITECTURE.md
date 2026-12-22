@@ -15,7 +15,7 @@ Integrações remotas são adapters: sua presença no código não concede acess
 - Nenhuma chave é armazenada no código.
 - O `MockModel` prova o contrato sem realizar chamadas externas.
 - O provedor real é opt-in; cada chave só vai para o host do seu provedor (`key_env_for`) e testes nunca usam rede.
-- O painel HTTP recusa POST sem `application/json` ou com origem externa.
+- O painel HTTP recusa POST sem `application/json` ou com origem externa, e qualquer pedido com `Host` que não seja local.
 - O verificador aceita somente executáveis predefinidos e captura código de saída.
 
 ## Decisões

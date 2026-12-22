@@ -33,7 +33,8 @@ class LocalTools:
         return hashlib.sha256(self._safe(path).read_bytes()).hexdigest()
 
     def git(self, command: str) -> str:
-        allowed = {"status": ["status", "--short"], "diff": ["diff", "--"], "changed": ["diff", "--name-only", "HEAD", "--"]}
+        # o "." limita à pasta do projeto quando ela fica dentro de um repositório maior
+        allowed = {"status": ["status", "--short", "--", "."], "diff": ["diff", "--", "."], "changed": ["diff", "--name-only", "HEAD", "--", "."]}
         if command not in allowed:
             raise ValueError("Comando Git não permitido")
         result = subprocess.run(["git", *allowed[command]], cwd=self.root, capture_output=True, text=True, check=False)

@@ -243,6 +243,65 @@ class AgentTests(unittest.TestCase):
         memory_ids = [f["id"] for f in package.relevant_facts]
         self.assertIn("MEM-CONTEXTO-CHAVE", memory_ids)
 
+    def test_compiler_priority_order(self):
+        # memória nomeada > ligada à tarefa > mesmo escopo > temperatura; arquivada não entra
+        for title, extra in (("frio", {}), ("quente", {"status": "blocked"}), ("escopo", {"scope": "core"}), ("ligado", {})):
+            self.state.create("fact", title, "z" * 200, **extra)
+        ids = {entity.title: entity.id for entity in self.storage.list()}
+        old = "2020-01-01T00:00:00+00:00"
+        self.storage.connection.execute("UPDATE entities SET updated_at=? WHERE title != 'frio'", (old,))
+        task = self.state.create("task", "Atual", scope="core", relations=[ids["ligado"]])
+        self.state.remember("nomeada", "z" * 200)
+        self.state.remember("esquecida", "z")
+        self.state.forget("esquecida")
+        package = ContextCompiler(self.storage).compile(task.id, "Meta")
+        self.assertEqual([fact["title"] for fact in package.relevant_facts], ["nomeada", "ligado", "escopo", "quente", "frio"])
+        self.assertEqual(MemoryPolicy().classify(self.storage.get(ids["escopo"])), "cold")
+
+    def test_compiler_respects_category_budgets(self):
+        self.state.create("file", "a.py", "z" * 400)
+        self.state.create("fact", "Fato", "z" * 400)
+        task = self.state.create("task", "Atual")
+        package = ContextCompiler(self.storage).compile(task.id, "Meta", 2000, max_memory_tokens=50, max_file_tokens=500)
+        self.assertEqual((len(package.relevant_files), len(package.relevant_facts)), (1, 0))
+
+    def test_allowlists_refuse_everything_else(self):
+        with self.assertRaises(ValueError):
+            LocalTools(self.root).git("push")
+        with self.assertRaises(ValueError):
+            DeterministicVerifier(self.root).run(["sh", "-c", "true"])
+        with self.assertRaises(PermissionError):
+            PermissionPolicy().authorize("ferramenta_nova", confirmed=True)
+
+    def test_settings_refuse_bad_values(self):
+        config = self.root / "config.json"
+        for text in ('{"opcao_inventada": 1}', '{"max_context_tokens": 100, "reserved_output_tokens": 100}', '{"chars_per_token": 0}'):
+            config.write_text(text)
+            with self.assertRaises(ValueError):
+                Settings.load(config)
+
+    def test_cost_router_respects_the_ceiling(self):
+        options = [ModelOption("cheap", {"text"}, 1, 2), ModelOption("strong", {"text"}, 5, 10, priority=1)]
+        self.assertEqual(CostRouter().choose(options, "text", 1_000_000, 0, 2).name, "cheap")
+        with self.assertRaises(ValueError):
+            CostRouter().choose(options, "text", 1_000_000, 0, 0.5)
+
+    def test_job_stops_after_max_attempts(self):
+        queue = PersistentJobQueue(self.root / "queue.db")
+        self.addCleanup(queue.close)
+        job = queue.enqueue("TASK-001", {}, max_attempts=2)
+        pool = WorkerPool(queue, lambda payload: 1 / 0)
+        self.assertEqual([pool.drain() for _ in range(3)], [1, 1, 0])
+        self.assertEqual(queue.get(job)["status"], "failed")
+
+    def test_rebuild_keeps_counting_and_handoff_hides_resolved_bugs(self):
+        task = self.state.create("task", "Primeira")
+        bugs = [self.state.create("bug", title) for title in ("resolvido", "aberto")]
+        self.state.resolve_bug(bugs[0].id)
+        self.assertIn("OPEN BUGS: BUG-002", self.state.handoff(self.state.checkpoint("Meta", task.id, "x").id))
+        self.storage.rebuild_database()
+        self.assertEqual(self.state.create("task", "Segunda").id, "TASK-002")
+
     def test_think_command_uses_deep_budget(self):
         for index in range(60):
             self.state.create("fact", f"Fato {index}", "z" * 400)

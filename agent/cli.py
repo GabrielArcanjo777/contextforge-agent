@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import tempfile
 from pathlib import Path
 
@@ -94,7 +95,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     root = (args.workspace or Path.cwd()).resolve()
     data = root / ".ai-agent"
-    storage = Storage(data / "agent.db", data / "events.jsonl")
+    try:
+        storage = Storage(data / "agent.db", data / "events.jsonl")
+    except sqlite3.DatabaseError as error:
+        parser.error(f"não abri {data / 'agent.db'} ({error}). Se o arquivo estiver corrompido, mova-o para outro lugar e rode rebuild")
+    code = 0
     if args.command == "init":
         state = StateEngine(storage)
         task = state.create("task", "Definir primeira tarefa", status="open") if not storage.list("task") else storage.list("task")[-1]
@@ -102,16 +107,25 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "state":
         print(json.dumps([entity.to_dict() for entity in storage.list()], indent=2, ensure_ascii=False))
     elif args.command == "rebuild":
-        print(json.dumps({"rebuilt_entities": storage.rebuild_database()}))
+        try:
+            print(json.dumps({"rebuilt_entities": storage.rebuild_database()}))
+        except ValueError as error:
+            parser.error(f"rebuild não mudou nada: {error}")
     elif args.command == "verify":
         from .verifier import DeterministicVerifier
         result = DeterministicVerifier(root).run(["python", "-m", "unittest", "discover", "-s", "tests", "-v"])
         print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+        code = 0 if result.passed else 1
     elif args.command == "analyze":
         from .analyzer import PythonAnalyzer
+        from .tools import LocalTools
         if not args.path:
             parser.error("analyze exige --path")
-        print(json.dumps(PythonAnalyzer().analyze(root / args.path), indent=2, ensure_ascii=False))
+        try:
+            analysis = PythonAnalyzer().analyze(LocalTools(root)._safe(args.path))
+        except (OSError, SyntaxError, ValueError) as error:
+            parser.error(f"não analisei {args.path}: {error}")
+        print(json.dumps(analysis, indent=2, ensure_ascii=False))
     elif args.command == "create":
         if not args.kind or not args.title:
             parser.error("create exige --kind e --title")
@@ -119,7 +133,11 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "complete":
         if not args.id:
             parser.error("complete exige --id")
-        print(json.dumps(StateEngine(storage).complete_task(args.id).to_dict(), indent=2, ensure_ascii=False))
+        try:
+            task = StateEngine(storage).complete_task(args.id)
+        except (KeyError, ValueError):
+            parser.error(f"{args.id} não é uma tarefa deste projeto")
+        print(json.dumps(task.to_dict(), indent=2, ensure_ascii=False))
     elif args.command == "shell":
         from .dashboard import repl
         repl(storage, root)
@@ -128,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "serve":
         from .dashboard import serve
         print(f"Terminal: http://127.0.0.1:{args.port}")
-        serve(storage, port=args.port, workspace=root)
+        try:
+            serve(storage, port=args.port, workspace=root)
+        except (OSError, OverflowError) as error:
+            parser.error(f"não abri a porta {args.port}: {error}")
     storage.close()
-    return 0
+    return code
