@@ -71,6 +71,8 @@ class TerminalSession:
         self.base_url = os.environ.get("OPENAI_BASE_URL", "")
         self.api_key = os.environ.get("OPENAI_API_KEY", "")
         self.provider_name = "mock"
+        # None = orçamento padrão de Settings; a demo web usa um menor para a seleção aparecer
+        self.max_context_tokens: int | None = None
 
     def available_models(self) -> list[dict]:
         from .providers import CLOUD_PROVIDERS, load_dotenv_key
@@ -132,36 +134,43 @@ class TerminalSession:
         from .state import StateEngine
 
         state = StateEngine(storage)
-        if command.startswith("remember "):
-            payload = command[len("remember "):]
-            name, _, body = payload.partition(":")
-            entity = state.remember(name.strip(), body.strip() or name.strip())
+        command = command.strip()
+        if not command:
+            return {"error": "comando vazio"}
+        word, _, rest = command.partition(" ")
+        word, rest = word.lower(), rest.strip()
+        if word == "remember":
+            name, _, body = rest.partition(":")
+            try:
+                entity = state.remember(name.strip(), body.strip() or name.strip())
+            except ValueError:
+                return {"error": "uso: remember <nome>: <texto>"}
             return {"output": f"memória salva: {entity.id} — {entity.title}"}
-        if command.startswith("recall"):
-            query = command[len("recall"):].strip()
-            memories = state.recall(query)
+        if word == "recall":
+            memories = state.recall(rest)
             lines = [f"{e.id} — {e.title}: {e.body[:120]}" for e in memories]
             return {"output": "\n".join(lines) or "(nenhuma memória)"}
-        if command.startswith("forget "):
-            removed = state.forget(command[len("forget "):].strip())
-            return {"output": "memória arquivada" if removed else "memória não encontrada"}
-        if command in ("state", "tasks"):
-            entities = storage.list("task" if command == "tasks" else None)
+        if word == "forget":
+            if not rest:
+                return {"error": "uso: forget <nome>"}
+            return {"output": "memória arquivada" if state.forget(rest) else "memória não encontrada"}
+        if word in ("state", "tasks") and not rest:
+            entities = storage.list("task" if word == "tasks" else None)
             lines = [f"{e.id} [{e.kind}/{e.status}] {e.title}" for e in entities]
             return {"output": "\n".join(lines) or "(vazio)"}
 
-        task = storage.list("task")
-        task_id = task[0].id if task else state.create("task", "Sessão terminal", status="in_progress").id
-        deep = False
-        if command.startswith("think "):
-            deep = True
-            command = command[len("think "):]
+        tasks = [t for t in storage.list("task") if t.status != "completed"]
+        current = next((t for t in tasks if t.status == "in_progress"), tasks[0] if tasks else None)
+        task_id = current.id if current else state.create("task", "Sessão terminal", status="in_progress").id
+        deep = word == "think" and bool(rest)
+        if deep:
+            command = rest
         try:
             provider = self._provider(deep=deep)
         except ValueError as error:
             return {"error": str(error)}
         runtime = Orchestrator(storage, self.workspace, model=provider)
-        budget = 6000 if deep else None
+        budget = 6000 if deep else self.max_context_tokens
         result = runtime.run(command, task_id, "Terminal ContextForge", max_context_tokens=budget)
         route = result["route"]["target"]
         inner = result["result"]
@@ -169,9 +178,15 @@ class TerminalSession:
             ctx = inner.get("context", {})
             mode = "think" if deep else "model"
             output = f"[rota={mode} modelo={self.current_model} ctx={ctx.get('token_estimate', '?')} tokens]\n{inner.get('response', '')}"
+            return {"output": output, "route": mode, "task_id": task_id, "context": ctx}
+        if route == "deterministic":
+            lines = [f"{t['id']} [{t['status']}] {t['title']}" for t in inner["tasks"]]
+            output = "[rota=deterministic] direto do SQLite, sem modelo\n" + ("\n".join(lines) or "(nenhuma tarefa)")
         else:
-            output = f"[rota={route}]\n" + json.dumps(inner, ensure_ascii=False, indent=1)[:1500]
-        return {"output": output}
+            files = inner["files"]
+            shown = files[:40] + ([f"... e mais {len(files) - 40}"] if len(files) > 40 else [])
+            output = f"[rota=tool] {len(files)} arquivos no projeto, sem modelo\n" + "\n".join(shown)
+        return {"output": output, "route": route, "task_id": task_id}
 
 
 def repl(storage: Storage, workspace: Path) -> None:

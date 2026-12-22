@@ -63,7 +63,7 @@ class StateEngine:
 
     def remember(self, name: str, body: str, tags: list[str] | None = None, scope: str = "memory") -> Entity:
         """Memória nomeada reutilizável: upsert por nome (não duplica)."""
-        slug = "MEM-" + "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-").upper()[:40]
+        slug = self._memory_id(name)
         existing = self.storage.get(slug)
         if existing:
             return self.update(slug, body=body, tags=tags or existing.tags, status="open")
@@ -79,13 +79,22 @@ class StateEngine:
         return memories
 
     def forget(self, name: str) -> bool:
-        slug = "MEM-" + "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-").upper()[:40]
-        entity = self.storage.get(slug)
-        if not entity:
+        try:
+            entity = self.storage.get(self._memory_id(name))
+        except ValueError:
+            return False
+        if not entity or entity.status == "archived":
             return False
         entity.status = "archived"
         self.storage.save(entity, "memory_archived")
         return True
+
+    @staticmethod
+    def _memory_id(name: str) -> str:
+        slug = "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-").upper()[:40]
+        if not slug:
+            raise ValueError("Nome de memória vazio")
+        return "MEM-" + slug
 
     def require(self, entity_id: str, kind: str | None = None) -> Entity:
         entity = self.storage.get(entity_id)
