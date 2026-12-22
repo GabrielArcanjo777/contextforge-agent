@@ -64,6 +64,16 @@ class AgentTests(unittest.TestCase):
         self.assertLessEqual(package.token_estimate, 350)
         self.assertTrue(package.omitted_ids)
 
+    def test_compiler_uses_only_latest_checkpoint(self):
+        # Cada pergunta ao modelo cria um checkpoint; os antigos não podem gastar o orçamento.
+        task = self.state.create("task", "Atual")
+        fact = self.state.create("fact", "Fato", "z" * 400)
+        for step in range(5):
+            latest = self.state.checkpoint("Meta", task.id, f"passo {step}")
+        package = ContextCompiler(self.storage).compile(task.id, "Meta", max_tokens=400)
+        self.assertEqual(package.previous_checkpoint["id"], latest.id)
+        self.assertIn(fact.id, [f["id"] for f in package.relevant_facts])
+
     def test_compiler_ignores_other_tasks(self):
         self.state.create("task", "Outra tarefa")
         fact = self.state.create("fact", "Banco", "SQLite")
