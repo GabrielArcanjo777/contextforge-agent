@@ -10,7 +10,7 @@ Desenvolvido com **agentes de IA**, sob minha direção: eu defini o problema (a
 
 | Verificação | Como |
 |---|---|
-| 24 testes | `python -m unittest discover -s tests -v`, local e no CI |
+| 26 testes | `python -m unittest discover -s tests -v`, local e no CI |
 | Nenhum segredo rastreado | `python scripts/check_secrets.py`, no CI |
 | Demo de ponta a ponta | `python -m agent demo`: 651 → 456 tokens (30% menos) no cenário da demo |
 
