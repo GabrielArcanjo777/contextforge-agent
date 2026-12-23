@@ -69,20 +69,20 @@ const handlers = {
   },
   remember({ result }) {
     busy = false;
-    $("memory-note").textContent = result.error ?? "Memória guardada. Faça uma pergunta para ver se ela entra.";
+    $("memory-note").textContent = result.error ?? "Guardado. Pergunte de novo para ver se entra.";
     if (!result.error) showSaved(result);
   },
 };
 
-function summary({ route, used_tokens, raw_tokens, saved_percent, budget }) {
+function summary({ route, used_tokens, raw_tokens, saved_percent }) {
   const raw = number.format(raw_tokens);
   if (route === "model") {
-    return `Foram ${number.format(used_tokens)} tokens para o modelo, com limite de ${number.format(budget)}. Enviar tudo custaria ${raw}: ${number.format(saved_percent)}% a menos.`;
+    return `Foram ${number.format(used_tokens)} de ${raw} tokens: ${number.format(saved_percent)}% a menos.`;
   }
   if (route === "deterministic" || route === "tool") {
-    return `Nenhum token foi para o modelo: a resposta saiu direto do projeto. Enviar tudo custaria ${raw}.`;
+    return "Nenhum token: a resposta saiu direto do projeto.";
   }
-  return `São ${raw} tokens salvos e nada marcado. Faça uma pergunta para ver o que o agente escolhe.`;
+  return `São ${raw} tokens salvos.`;
 }
 
 function element(tag, className, text) {
@@ -106,7 +106,7 @@ function showSaved(result) {
     text.append(element("span", "title", item.title));
     const status = item.reason && `${item.used ? "entrou" : "ficou de fora"}: ${item.reason}`;
     text.append(element("span", "detail", status ? `${item.kind}, ${status}` : item.kind));
-    row.append(text, element("span", "tokens", `${number.format(item.tokens)} tokens`));
+    row.append(text, element("span", "tokens", `${number.format(item.tokens)}`));
     return row;
   }));
 }

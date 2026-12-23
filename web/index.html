@@ -20,8 +20,7 @@
 <main>
   <div class="intro">
     <h1>Só o que está marcado vai para o modelo</h1>
-    <p>O agente guarda tarefas, decisões e bugs de um projeto. A cada pergunta, ele escolhe o que cabe em um limite de tokens e deixa o resto de fora.</p>
-    <p>A escolha é feita aqui no seu navegador, pelo mesmo código Python do repositório. O modelo é simulado: ele não pensa na pergunta, só confirma o que recebeu.</p>
+    <p>Pergunte e veja o que o agente escolhe da memória do projeto. Aqui o modelo é simulado: só confirma o que recebeu.</p>
   </div>
 
   <div class="actions">
@@ -29,7 +28,7 @@
       <label for="question">Pergunta para o agente</label>
       <input id="question" type="text" autocomplete="off" maxlength="300" value="Como economizar tokens?">
       <button type="submit" disabled>Perguntar</button>
-      <p class="hint">Experimente também “listar tarefas”: a resposta sai do banco, sem chamar o modelo.</p>
+      <p class="hint">Tente também “listar tarefas”.</p>
     </form>
 
     <div id="status" class="status" role="status">
@@ -46,21 +45,20 @@
   </div>
 
   <section id="saved" class="saved" aria-labelledby="saved-title">
-    <h2 id="saved-title">O que está salvo no projeto</h2>
-    <p id="summary" class="summary" role="status">A lista aparece quando o Python terminar de carregar.</p>
+    <h2 id="saved-title">Memória do projeto</h2>
+    <p id="summary" class="summary" role="status">Carregando.</p>
     <div id="strip" class="strip" aria-hidden="true"></div>
     <ul id="items"></ul>
-    <p id="estimate-note" class="hint" hidden>Tokens estimados pelo número de caracteres, 4 por token. O total enviado inclui o objetivo e a estrutura do pacote, por isso passa um pouco da soma dos itens.</p>
+    <p id="estimate-note" class="hint" hidden>Tokens estimados: 4 letras por token. O total inclui a montagem do pacote.</p>
   </section>
 
   <form id="remember">
-    <h2>Guardar uma memória</h2>
-    <p class="hint">Ela fica no SQLite e entra nas próximas perguntas. Ao recarregar a página, tudo volta ao início.</p>
+    <h2>Guardar na memória</h2>
     <label for="memory-name">Nome</label>
     <input id="memory-name" type="text" autocomplete="off" maxlength="40" value="Deploy">
     <label for="memory-text">O que lembrar</label>
     <input id="memory-text" type="text" autocomplete="off" maxlength="2500" value="Nunca publicar na sexta-feira">
-    <button type="submit" disabled>Guardar memória</button>
+    <button type="submit" disabled>Guardar</button>
     <p id="memory-note" class="note" role="status"></p>
   </form>
 </main>
