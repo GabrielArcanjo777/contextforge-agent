@@ -6,6 +6,8 @@ Projeto de estudo sobre como agentes funcionam por dentro: memória, seleção d
 
 **[Testar no navegador](https://gabrielarcanjo777.github.io/contextforge-agent/)**: o pacote `agent/` rodando na página, com modelo simulado. Não precisa instalar nada.
 
+Este projeto virou o **[NEXUS](https://github.com/GabrielArcanjo777/nexus-pessoal)**, o aplicativo que leva a mesma memória para o Claude e o ChatGPT.
+
 ## O problema
 
 Um agente de IA esquece tudo quando a sessão fecha. O jeito ingênuo de resolver é reenviar o histórico inteiro a cada pergunta: fica caro, lento e o modelo se perde no meio de informação irrelevante.
@@ -44,7 +46,7 @@ Python 3.11+. Nada para instalar.
 
 ```bash
 python -m agent demo                      # cenário de exemplo, modelo mock
-python -m unittest discover -s tests -v   # 77 testes, sem rede
+python -m unittest discover -s tests -v   # 78 testes, sem rede
 python -m agent shell --workspace <pasta-do-seu-projeto>
 ```
 

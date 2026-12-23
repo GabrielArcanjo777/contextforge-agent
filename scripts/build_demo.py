@@ -13,7 +13,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 OUTPUT = REPO / "dist" / "demo"
-PAGE_FILES = ("index.html", "style.css", "app.js", "worker.js", "fonts/ficha.woff2", "fonts/schibsted-grotesk-latin-wght-normal.woff2", "fonts/OFL.txt")
+PAGE_FILES = ("index.html", "style.css", "app.js", "worker.js", "fonts/ficha.woff2", "fonts/schibsted-grotesk-latin-wght-normal.woff2", "fonts/OFL.txt",
+              *(f"nexus/{name}" for name in ("index.html", "pagina.css", "pagina.js", "rede.js", "arco.woff2", "fio.woff2", "plex.woff2", "app.jpg", "capa.jpg", "OFL.txt")))
 
 
 def python_files() -> dict[str, Path]:
