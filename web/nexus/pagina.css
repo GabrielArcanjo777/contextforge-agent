@@ -1,14 +1,15 @@
 @font-face { font-family: Arco; src: url(arco.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: Fio; src: url(fio.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: Plex; src: url(plex.woff2) format("woff2"); font-weight: 100 700; font-display: swap; }
 
-:root { --fundo: #12061f; --letra: #f4effb; --apagado: #c3b3d9; --laranja: #ff6a2b; }
+:root { --fundo: #12061f; --letra: #f4effb; --apagado: #c3b3d9; --sinal: #ffc24a; }
 * { box-sizing: border-box; margin: 0; }
 body { color: var(--letra); background: var(--fundo); font: 1.125rem/1.55 Plex, "Segoe UI", sans-serif; }
 h1, h2 { font-family: Arco, Plex, sans-serif; font-weight: 700; line-height: 1.08; }
-h1 { font-size: clamp(2.5rem, 1.6rem + 2.6vw, 4rem); }
+h1 { font: clamp(2.6rem, 1.6rem + 3vw, 4.5rem)/1.08 Fio, Arco, sans-serif; }
 h2 { font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem); }
 a { color: inherit; text-underline-offset: .2em; }
-:focus-visible { outline: 3px solid var(--laranja); outline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--sinal); outline-offset: 3px; }
 
 .palco { position: relative; display: grid; grid-template-rows: auto minmax(26rem, 1fr); min-height: 100svh; }
 .fala { grid-row: 1; padding: 1.75rem 1.25rem .5rem; }
@@ -21,7 +22,7 @@ a { color: inherit; text-underline-offset: .2em; }
 .perguntas button { min-height: 46px; padding: .5rem 1.1rem; color: var(--letra); background: #2c1247; border: 1.5px solid #6d4b96; border-radius: 4px; font: inherit; font-weight: 600; cursor: pointer; transition: background-color .15s, transform .12s; }
 .perguntas button:hover { background: #3d1c60; }
 .perguntas button:active { transform: translateY(2px); }
-.perguntas button[aria-pressed=true] { color: #1d0a02; background: var(--laranja); border-color: var(--laranja); }
+.perguntas button[aria-pressed=true] { color: #1d0a02; background: var(--sinal); border-color: var(--sinal); }
 
 main { display: grid; gap: 2rem; padding: 3.5rem 1.25rem 4rem; max-width: 80rem; margin-inline: auto; }
 figure img { display: block; width: 100%; height: auto; border-radius: 6px; }
