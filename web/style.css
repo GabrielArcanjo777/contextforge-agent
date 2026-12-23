@@ -50,7 +50,7 @@ header a { display: inline-flex; align-items: center; min-height: 44px; }
 
 h1 {
   max-width: 13ch;
-  font-size: clamp(3rem, 1.9rem + 5vw, 5.5rem);
+  font-size: clamp(2.75rem, 1.5rem + 3.6vw, 5.25rem);
   line-height: 1;
   text-wrap: balance;
 }
