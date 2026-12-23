@@ -61,3 +61,7 @@ Cada item tem um teste em `tests/test_defeitos.py` que falhava antes.
 ## 2026-12-22: fonte própria
 
 - **Ficha**, a fonte dos títulos da página, desenhada por `scripts/gerar_fonte.py`: "ficha" é a tradução de token, e cada letra é um bloco cheio aberto só por fendas.
+
+## 23/dez/2026
+
+- Página do NEXUS em `web/nexus/`: rede neural clicável que mostra a ideia do projeto que veio depois deste.

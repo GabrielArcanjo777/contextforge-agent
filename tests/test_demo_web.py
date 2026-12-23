@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -51,6 +52,14 @@ class DemoWebTests(unittest.TestCase):
         for path in self.site.rglob("*"):
             if path.is_file():
                 self.assertEqual(path.read_bytes(), (again / path.relative_to(self.site)).read_bytes(), path.name)
+
+    def test_nexus_page_brings_everything_it_uses(self):
+        folder = self.site / "nexus"
+        text = "".join((folder / name).read_text(encoding="utf-8") for name in ("index.html", "pagina.css"))
+        used = set(re.findall(r'(?:src="|href="|url\()([\w-]+\.\w+)', text))
+        self.assertGreaterEqual(used, {"rede.js", "pagina.js", "pagina.css", "app.jpg"})
+        for name in used:
+            self.assertTrue((folder / name).is_file(), name)
 
     def test_page_numbers_come_from_the_agent(self):
         self.assertEqual(self.start["used_tokens"], 0)
