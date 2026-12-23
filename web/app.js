@@ -21,6 +21,7 @@ function start() {
   $("status-detail").hidden = true;
   $("retry").hidden = true;
   $("status-text").textContent = "Preparando a demo";
+  $("strip").replaceChildren(...Array.from({ length: 10 }, (_, index) => numbered(element("span", "waiting"), index)));
 
   let seconds = 0;
   const tick = () => {
@@ -50,6 +51,7 @@ const handlers = {
     $("status").hidden = false;
     $("status").classList.add("failed");
     $("status-time").textContent = "";
+    $("strip").replaceChildren();
     $("status-text").textContent = "Não deu para carregar o Python. Confira a conexão e tente de novo.";
     $("status-detail").textContent = `Detalhe: ${detail}`;
     $("status-detail").hidden = false;
@@ -92,16 +94,21 @@ function element(tag, className, text) {
   return node;
 }
 
+function numbered(node, index) {
+  node.style.setProperty("--i", index);
+  return node;
+}
+
 function showSaved(result) {
   $("estimate-note").hidden = false;
   $("summary").textContent = summary(result);
-  $("strip").replaceChildren(...result.items.map((item) => {
-    const piece = element("span", item.used ? "used" : "");
+  $("strip").replaceChildren(...result.items.map((item, index) => {
+    const piece = numbered(element("span", item.used ? "used" : ""), index);
     piece.style.flexGrow = item.tokens;
     return piece;
   }));
-  $("items").replaceChildren(...result.items.map((item) => {
-    const row = element("li", item.used ? "used" : "");
+  $("items").replaceChildren(...result.items.map((item, index) => {
+    const row = numbered(element("li", item.used ? "used" : ""), index);
     const text = element("div", "text");
     text.append(element("span", "title", item.title));
     const status = item.reason && `${item.used ? "entrou" : "ficou de fora"}: ${item.reason}`;
