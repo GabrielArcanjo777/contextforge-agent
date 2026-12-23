@@ -6,7 +6,7 @@ Projeto de estudo sobre como agentes funcionam por dentro: memória, seleção d
 
 **[Testar no navegador](https://gabrielarcanjo777.github.io/contextforge-agent/)**: o pacote `agent/` rodando na página, com modelo simulado. Não precisa instalar nada.
 
-Este projeto virou o **[NEXUS](https://gabrielarcanjo777.github.io/contextforge-agent/nexus/)**, o aplicativo que leva a mesma memória para o Claude e o ChatGPT.
+Este projeto virou o **[NEXUS](https://github.com/GabrielArcanjo777/nexus-pessoal)**, o aplicativo que leva a mesma memória para o Claude e o ChatGPT.
 
 ## O problema
 
