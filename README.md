@@ -46,7 +46,7 @@ Python 3.11+. Nada para instalar.
 
 ```bash
 python -m agent demo                      # cenário de exemplo, modelo mock
-python -m unittest discover -s tests -v   # 77 testes, sem rede
+python -m unittest discover -s tests -v   # 78 testes, sem rede
 python -m agent shell --workspace <pasta-do-seu-projeto>
 ```
 
