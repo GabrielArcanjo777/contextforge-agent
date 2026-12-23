@@ -57,3 +57,7 @@ Cada item tem um teste em `tests/test_defeitos.py` que falhava antes.
 - **Instalação**: `pip install .` falhava, e o extra `treesitter` instalava uma versão incompatível.
 - **`check_secrets.py`** pulava arquivo com acento no nome e não conhecia chave do GitHub.
 - 7 testes novos em `tests/test_agent.py` para regras que podiam ser quebradas sem nenhum teste falhar. 77 testes no total.
+
+## 2026-12-22: fonte própria
+
+- **Ficha**, a fonte dos títulos da página, desenhada por `scripts/gerar_fonte.py`: "ficha" é a tradução de token, e cada letra é um bloco cheio aberto só por fendas.

@@ -5,6 +5,13 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Ficha";
+  src: url("fonts/ficha.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
 /* papel azulado, tinta de caneta e marca-texto: o amarelo só aparece no que vai para o modelo */
 :root {
   --desk: #e9eef5;
@@ -36,19 +43,18 @@ header {
   column-gap: 1.5rem;
   padding-block: .5rem;
 }
-header p { font-weight: 700; }
+header p, h1, h2 { font-family: "Ficha", "Schibsted Grotesk", sans-serif; font-weight: 700; }
+header p { font-size: 1.375rem; }
 a { color: inherit; text-underline-offset: .2em; }
 header a { display: inline-flex; align-items: center; min-height: 44px; }
 
 h1 {
-  max-width: 15ch;
-  font-size: clamp(2.25rem, 1.6rem + 3vw, 3.75rem);
-  font-weight: 800;
-  line-height: 1.03;
-  letter-spacing: -.025em;
+  max-width: 13ch;
+  font-size: clamp(3rem, 1.9rem + 5vw, 5.5rem);
+  line-height: 1;
   text-wrap: balance;
 }
-h2 { font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
+h2 { font-size: 1.625rem; line-height: 1.2; }
 
 .intro { padding-block: 1.5rem 2rem; }
 .intro p { max-width: 60ch; margin-top: 1rem; }
@@ -84,8 +90,7 @@ button:disabled { background: var(--rule); color: var(--pencil); cursor: default
 :focus-visible { outline: 3px solid #2f6fe4; outline-offset: 2px; }
 
 #ask .hint { margin-top: .75rem; }
-.status { margin-top: 1.25rem; padding-left: .875rem; border-left: 4px solid var(--ink); }
-.status.failed { border-color: var(--error); }
+.status { margin-top: 1.25rem; }
 .failed #status-text { color: var(--error); font-weight: 600; }
 
 #answer { margin-top: 1.75rem; }
